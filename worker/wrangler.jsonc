@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "family-todo-workers",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Firebase のプロジェクト ID（手順書2章で控えた値）に置き換える。秘密の値ではない
+    "FIREBASE_PROJECT_ID": "family-todo-xxxxx"
+  },
+  // 削除から30日を過ぎた TODO の物理削除。UTC 18:00 = 日本時間 3:00（設計書12章）
+  "triggers": {
+    "crons": ["0 18 * * *"]
+  }
+  // シークレット（wrangler secret put で登録。ここには書かない）
+  //   GCP_SERVICE_ACCOUNT_JSON : サービスアカウント family-todo-workers の鍵 JSON
+  //   ALLOWED_EMAILS           : 家族を作成できる Google アカウント（小文字・カンマ区切り）
+}

@@ -1,0 +1,66 @@
+# 家族共有TODOアプリ
+
+家族専用の共有TODOアプリ（Android専用、ホーム画面ウィジェットが主役）。サーバー側は Firebase（Spark）と Cloudflare Workers（無料）だけで動かす。
+
+| フォルダ | 中身 |
+| --- | --- |
+| `android/` | Android アプリ本体とウィジェット。Android Studio ではこのフォルダを開く |
+| `worker/` | Cloudflare Worker `family-todo-workers`（`package.json` と `wrangler.jsonc`） |
+| `firebase/` | Firestore のセキュリティルールとインデックス（Firebase CLI で反映） |
+| `docs/` | 設計書と手順書の写し |
+
+設計と手順の原本は Claude Docs にあり、`docs/` はその写し（設計書は 2026-12-16 版、手順書は 2026-12-18 版）。
+
+- [設計書](https://claude.ai/artifact/Qa5NZxnHKa7D56dkojwyG7) → `docs/design.md`
+- [サーバー側セットアップ手順書](https://claude.ai/artifact/XLoNME4hM9t3gmEaCfefhQ) → `docs/server-setup.md`
+
+## コミットしないもの
+
+`.gitignore` 済み。どれもリポジトリの外（パスワードマネージャーなど）で管理する。
+
+- `android/app/google-services.json`
+- 署名鍵（`*.jks`）と `android/keystore.properties`
+- サービスアカウントの鍵 JSON（Workers のシークレットに登録したら PC から消す）
+- `worker/.dev.vars`
+
+## android/
+
+```
+cd android
+./gradlew :app:assembleDebug
+```
+
+- `app/google-services.json` を置くと Google Services プラグインが有効になる。無くてもビルドは通るが Firebase は動かない
+- `local.properties` に Workers の URL を書く: `familytodo.workerBaseUrl=https://family-todo-workers.<サブドメイン>.workers.dev`
+- リリース署名は `keystore.properties`（`android/` 直下）に書く:
+
+  ```
+  storeFile=../path/to/family-todo-release.jks
+  storePassword=...
+  keyAlias=release
+  keyPassword=...
+  ```
+
+  `storeFile` は `android/` からの相対パス。
+
+## worker/
+
+```
+cd worker
+npm install
+npm run typecheck
+npx wrangler login
+npm run deploy
+```
+
+`wrangler.jsonc` の `FIREBASE_PROJECT_ID` を実際のプロジェクト ID に置き換える。シークレットは `npx wrangler secret put GCP_SERVICE_ACCOUNT_JSON` と `ALLOWED_EMAILS`（手順書6章）。手元で動かすときは `.dev.vars.example` を `.dev.vars` にコピーする。
+
+## firebase/
+
+```
+cd firebase
+firebase use --add      # プロジェクトを選び、別名は default
+firebase deploy --only firestore
+```
+
+`firestore.rules` は設計書14章のコードそのまま。設計書を変えたらこちらも合わせる。

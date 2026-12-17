@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">家族のTODO</string>
+    <string name="widget_label">家族のTODO</string>
+    <string name="widget_description">家族で共有するTODOの一覧</string>
+    <string name="widget_target_all">すべて</string>
+</resources>

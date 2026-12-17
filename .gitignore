@@ -1,0 +1,51 @@
+# ===== 秘密情報（絶対にコミットしない） =====
+# Firebase の設定ファイル（APIキー・プロジェクトIDを含む）
+google-services.json
+# 署名鍵（キーストア）とその設定
+*.jks
+*.keystore
+keystore.properties
+# サービスアカウントの鍵（JSON）。名前を問わず入れないよう代表的な形を列挙
+*service-account*.json
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+family-todo-*-[0-9a-f]*.json
+*.pem
+*.p12
+*.key
+# Workers の手元用シークレット
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+
+# ===== OS / エディタ =====
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp
+
+# ===== Android =====
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/.idea/
+android/.kotlin/
+android/captures/
+android/app/release/
+*.iml
+*.apk
+*.aab
+
+# ===== Worker (Node / Wrangler) =====
+worker/node_modules/
+worker/.wrangler/
+worker/dist/
+
+# ===== Firebase CLI =====
+firebase/.firebase/
+firebase/firebase-debug*.log
+firebase/firestore-debug*.log
+firebase/ui-debug*.log

@@ -1,0 +1,4 @@
+# 手元の `npm run dev` 用。.dev.vars にコピーして使い、試し終わったら消す（手順書6章）。
+# .dev.vars はコミットしない（.gitignore 済み）。
+GCP_SERVICE_ACCOUNT_JSON='{"type":"service_account", ...1行にまとめた鍵JSON...}'
+ALLOWED_EMAILS=someone@example.com
