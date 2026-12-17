@@ -1,7 +1,108 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">家族のTODO</string>
+
+    <!-- ウィジェット -->
     <string name="widget_label">家族のTODO</string>
     <string name="widget_description">家族で共有するTODOの一覧</string>
-    <string name="widget_target_all">すべて</string>
+    <string name="widget_refreshing">更新中</string>
+    <string name="widget_offline">オフライン</string>
+    <string name="widget_empty">TODOはありません</string>
+    <string name="widget_choose_target">表示する対象</string>
+    <string name="widget_sign_in">アプリを開いてサインインしてください</string>
+
+    <!-- 表示対象 -->
+    <string name="target_all">すべて</string>
+    <string name="target_mine">自分の担当</string>
+
+    <!-- ログイン・家族 -->
+    <string name="sign_in_google">Googleでサインイン</string>
+    <string name="sign_in_lead">家族で共有するTODOアプリです。Googleアカウントでサインインしてください。</string>
+    <string name="sign_in_failed">サインインできませんでした</string>
+    <string name="setup_title">家族の作成・参加</string>
+    <string name="setup_nickname">家族の中で表示するニックネーム</string>
+    <string name="setup_create">新しく家族を作る</string>
+    <string name="setup_join_lead">招待コードを持っている場合</string>
+    <string name="setup_code">招待コード</string>
+    <string name="setup_join">参加する</string>
+    <string name="setup_not_member">この家族のメンバーではなくなりました。招待コードで参加し直してください。</string>
+
+    <!-- 一覧 -->
+    <string name="refresh">更新</string>
+    <string name="offline_cannot_refresh">オフラインのため更新できません</string>
+    <string name="refresh_failed">更新できませんでした</string>
+    <string name="sort">並べ方</string>
+    <string name="sort_manual">手動順</string>
+    <string name="sort_title_asc">タイトルの昇順</string>
+    <string name="sort_title_desc">タイトルの降順</string>
+    <string name="more">その他</string>
+    <string name="history">履歴</string>
+    <string name="settings">設定</string>
+    <string name="add">追加</string>
+    <string name="empty_list">TODOはありません</string>
+    <string name="important_on">重要を外す</string>
+    <string name="important_off">重要にする</string>
+    <string name="mark_done">完了にする</string>
+    <string name="mark_undone">未完了に戻す</string>
+
+    <!-- 追加・編集 -->
+    <string name="title_hint">タイトル</string>
+    <string name="note_hint">メモ</string>
+    <string name="remaining_chars">残り%1$d文字</string>
+    <string name="category">カテゴリ</string>
+    <string name="assignee_none">割当者なし</string>
+    <string name="due_none">期限なし</string>
+    <string name="clear">解除</string>
+    <string name="ok">OK</string>
+    <string name="cancel">キャンセル</string>
+    <string name="delete">削除</string>
+    <string name="delete_confirm">このTODOを削除しますか？</string>
+    <string name="important">重要</string>
+    <string name="save_failed">保存できませんでした</string>
+    <string name="not_ready">家族の情報を読み込めていません</string>
+
+    <!-- 履歴 -->
+    <string name="history_done_by">%1$s が完了 · %2$s</string>
+    <string name="history_empty">完了したTODOはまだありません</string>
+    <string name="history_load_failed">履歴を読み込めませんでした</string>
+    <string name="history_more">もっと見る</string>
+    <string name="back">戻る</string>
+
+    <!-- 設定 -->
+    <string name="categories">カテゴリ</string>
+    <string name="category_add">カテゴリを追加</string>
+    <string name="category_name">カテゴリ名</string>
+    <string name="category_rename">名前を変更</string>
+    <string name="category_up">上へ</string>
+    <string name="category_down">下へ</string>
+    <string name="category_delete_title">「%1$s」を削除</string>
+    <string name="category_delete_lead">中のTODO（完了済みを含む）を移すカテゴリを選んでください。</string>
+    <string name="category_deleting">削除中</string>
+    <string name="category_resume_delete">削除を再開</string>
+    <string name="category_last">最後のカテゴリは削除できません</string>
+    <string name="advanced">詳細設定</string>
+    <string name="nickname">ニックネーム</string>
+    <string name="save">保存</string>
+    <string name="grace_seconds">完了・重要の猶予期間: %1$d秒</string>
+    <string name="grace_lead">押した直後はこの秒数だけその場に残し、もう一度押せば元に戻せます。</string>
+    <string name="invite">招待コードを発行</string>
+    <string name="invite_code">招待コード: %1$s</string>
+    <string name="invite_expires">%1$s まで有効。1回だけ使えます。</string>
+    <string name="copy">コピー</string>
+    <string name="copied">コピーしました</string>
+
+    <!-- エラー -->
+    <string name="error_offline">オフラインのため実行できません</string>
+    <string name="error_not_allowed">このアカウントは家族を作成できません</string>
+    <string name="error_already_member">すでに家族のメンバーです</string>
+    <string name="error_invalid_code">招待コードが正しくありません</string>
+    <string name="error_code_used">この招待コードは使用済みです</string>
+    <string name="error_code_expired">この招待コードは有効期限が切れています</string>
+    <string name="error_not_member">家族のメンバーではありません</string>
+    <string name="error_worker_url">WorkersのURLが設定されていません（local.properties）</string>
+    <string name="error_generic">うまくいきませんでした（%1$s）</string>
+
+    <!-- 同期 -->
+    <string name="sync_channel">同期</string>
+    <string name="syncing">家族のTODOを更新しています</string>
 </resources>

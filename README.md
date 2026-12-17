@@ -27,7 +27,8 @@
 
 ```
 cd android
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug        # デバッグ版の APK
+./gradlew :app:testDebugUnitTest    # 単体テスト（並び順のルールなど）
 ```
 
 - `app/google-services.json` を置くと Google Services プラグインが有効になる。無くてもビルドは通るが Firebase は動かない
@@ -49,6 +50,8 @@ cd android
 cd worker
 npm install
 npm run typecheck
+npm test                 # 単体テスト（IDトークンの検証など）
+npm run test:emulator    # Firestore エミュレータ上で各エンドポイントを動かす（先に firebase/ で npm install）
 npx wrangler login
 npm run deploy
 ```
@@ -59,8 +62,13 @@ npm run deploy
 
 ```
 cd firebase
-firebase use --add      # プロジェクトを選び、別名は default
-firebase deploy --only firestore
+npm install             # Firebase CLI とテスト用のパッケージ（このフォルダに入る）
+npm test                # エミュレータでセキュリティルールを確かめる
+npx firebase use --add  # プロジェクトを選び、別名は default
+npm run deploy          # ルールとインデックスを反映
 ```
+
+エミュレータには Java が要る。Android Studio 同梱の JDK を使う場合は
+`export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` と `PATH="$JAVA_HOME/bin:$PATH"` を先に設定する。
 
 `firestore.rules` は設計書14章のコードそのまま。設計書を変えたらこちらも合わせる。

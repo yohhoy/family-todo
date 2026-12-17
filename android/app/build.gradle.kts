@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // google-services.json はリポジトリに入れない（.gitignore 済み）。
@@ -111,4 +112,10 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.installations)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.kotlinx.serialization.json)
+
+    // 一覧の長押しドラッグでの並べ替え
+    implementation(libs.reorderable)
+
+    testImplementation(libs.junit)
 }

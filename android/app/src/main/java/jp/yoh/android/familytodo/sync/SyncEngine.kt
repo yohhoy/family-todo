@@ -1,0 +1,190 @@
+package jp.yoh.android.familytodo.sync
+
+import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
+import com.google.firebase.messaging.FirebaseMessaging
+import java.time.LocalDate
+import jp.yoh.android.familytodo.data.Field
+import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.LocalStore
+import jp.yoh.android.familytodo.data.Ordering
+import jp.yoh.android.familytodo.data.Refs
+import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.data.isOffline
+import jp.yoh.android.familytodo.data.isPermissionDenied
+import jp.yoh.android.familytodo.data.toCategory
+import jp.yoh.android.familytodo.data.toTimestamp
+import jp.yoh.android.familytodo.data.toTodo
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
+
+sealed interface SyncResult {
+    /** changed: TODO かカテゴリを読み直した */
+    data class Ok(val changed: Boolean) : SyncResult
+    data object Offline : SyncResult
+    data object NotSignedIn : SyncResult
+    data object NoFamily : SyncResult
+    data object NotMember : SyncResult
+    data class Failed(val error: Throwable) : SyncResult
+}
+
+/**
+ * サーバーからの取得（設計書11章）。FCM を受けたとき、1時間おきの定期更新、手動更新のどれも、この1つの処理で行う。
+ *
+ * 1. 家族ドキュメントを1件読む（メンバーとニックネームもここから取る）
+ * 2. changedAt が前回と同じなら、端末内のデータで描き直すだけ
+ * 3. 変わっていればカテゴリを全件、TODO は基準時刻以降に更新された分だけを読む
+ *    （初回と、25日以上更新していない端末は全件を取り直す）
+ */
+class SyncEngine(
+    private val store: LocalStore,
+    private val db: () -> FirebaseFirestore,
+    private val auth: () -> FirebaseAuth,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val mutex = Mutex()
+
+    suspend fun sync(forceFull: Boolean = false): SyncResult = mutex.withLock {
+        try {
+            doSync(forceFull)
+        } catch (e: Exception) {
+            when {
+                e.isOffline -> SyncResult.Offline
+                else -> {
+                    Log.w(TAG, "sync failed: ${e.javaClass.simpleName}")
+                    SyncResult.Failed(e)
+                }
+            }
+        }
+    }
+
+    /** サインインした人の家族 ID を users/{uid} から得る */
+    suspend fun resolveFamilyId(uid: String): String? = try {
+        Refs.user(db(), uid).get(Source.SERVER).await().getString("familyId")
+    } catch (e: Exception) {
+        if (e.isOffline) Refs.user(db(), uid).get(Source.CACHE).await().getString("familyId") else throw e
+    }
+
+    private suspend fun doSync(forceFull: Boolean): SyncResult {
+        val uid = auth().currentUser?.uid ?: return SyncResult.NotSignedIn
+        val firestore = db()
+        var state = store.current()
+        if (state.uid != uid) {
+            // 別のアカウントでサインインした: 端末内のデータを捨てる（設定は残す）
+            state = store.update { LocalState(uid = uid, settings = it.settings) }
+        }
+        val familyId = state.familyId ?: resolveFamilyId(uid)?.also { fid ->
+            store.update { it.copy(familyId = fid, notMember = false) }
+        } ?: return SyncResult.NoFamily
+
+        // 1. 家族ドキュメント
+        val family = try {
+            Refs.family(firestore, familyId).get(Source.SERVER).await()
+        } catch (e: Exception) {
+            if (e.isPermissionDenied) return markNotMember()
+            throw e
+        }
+        @Suppress("UNCHECKED_CAST")
+        val memberUids = (family.get("memberUids") as? List<String>).orEmpty()
+        if (!family.exists() || uid !in memberUids) return markNotMember()
+        @Suppress("UNCHECKED_CAST")
+        val memberNames = (family.get("memberNames") as? Map<String, String>).orEmpty()
+        val changedAt = family.getTimestamp("changedAt")?.toDate()?.time
+
+        ensureTopic(familyId)
+
+        val now = clock()
+        val needFull = forceFull || state.cursor == null || now - state.lastSyncAt > FULL_REFETCH_AFTER_MS
+        if (!needFull && changedAt != null && changedAt == state.changedAt) {
+            // 2. 変更なし。メンバーだけ反映し、日付の変わり目の処理（完了済みの非表示）は描画側で行う
+            store.update {
+                it.copy(memberUids = memberUids, memberNames = memberNames, lastSyncAt = now, notMember = false)
+                    .pruned(now)
+            }
+            return SyncResult.Ok(changed = false)
+        }
+
+        // 3. カテゴリは件数が少ないので全件
+        val categories = Refs.categories(firestore, familyId).get(Source.SERVER).await()
+            .documents.mapNotNull { it.toCategory() }.associateBy { it.id }
+
+        val todosRef = Refs.todos(firestore, familyId)
+        val fetched: List<TodoItem>
+        if (needFull) {
+            val startOfToday = Ordering.startOfDay(LocalDate.now())
+            val undone = todosRef.whereEqualTo(Field.DONE, false).get(Source.SERVER).await()
+            // 複合インデックス (done 昇順, doneAt 降順) に合わせて doneAt の新しい順に並べる（設計書13章）
+            val doneToday = todosRef.whereEqualTo(Field.DONE, true)
+                .whereGreaterThanOrEqualTo(Field.DONE_AT, startOfToday.toTimestamp())
+                .orderBy(Field.DONE_AT, Query.Direction.DESCENDING)
+                .get(Source.SERVER).await()
+            fetched = undone.todos() + doneToday.todos()
+        } else {
+            // 基準時刻「以上」で絞り、同じ時刻の取りこぼしを防ぐ（重複は ID で除かれる）
+            fetched = todosRef.whereGreaterThanOrEqualTo(Field.UPDATED_AT, state.cursor!!.toTimestamp())
+                .get(Source.SERVER).await().todos()
+        }
+
+        store.update { s ->
+            val todos = if (needFull) {
+                fetched.filter { !it.deleted }.associateBy { it.id }
+            } else {
+                val m = s.todos.toMutableMap()
+                for (t in fetched) if (t.deleted) m.remove(t.id) else m[t.id] = t
+                m
+            }
+            val cursor = maxOf(fetched.maxOfOrNull { it.updatedAt } ?: 0L, if (needFull) 0L else s.cursor ?: 0L)
+                .takeIf { it > 0 } ?: changedAt
+            // 表示中のカテゴリが消えたウィジェットは「すべて」に戻す（設計書5章）
+            val widgetTargets = s.settings.widgetTargets.mapValues { (_, target) ->
+                if (target is ViewTarget.OfCategory && target.categoryId !in categories) ViewTarget.All else target
+            }
+            s.copy(
+                notMember = false,
+                memberUids = memberUids,
+                memberNames = memberNames,
+                changedAt = changedAt,
+                cursor = cursor,
+                lastSyncAt = now,
+                todos = todos,
+                categories = categories,
+                settings = s.settings.copy(widgetTargets = widgetTargets),
+            ).pruned(now)
+        }
+        return SyncResult.Ok(changed = true)
+    }
+
+    private suspend fun markNotMember(): SyncResult {
+        store.update { it.copy(notMember = true, familyId = null) }
+        return SyncResult.NotMember
+    }
+
+    private suspend fun ensureTopic(familyId: String) {
+        if (store.current().topicFamilyId == familyId) return
+        FirebaseMessaging.getInstance().subscribeToTopic(Refs.topic(familyId)).await()
+        store.update { it.copy(topicFamilyId = familyId) }
+    }
+
+    private fun QuerySnapshot.todos(): List<TodoItem> = documents.mapNotNull { it.toTodo() }
+
+    companion object {
+        private const val TAG = "SyncEngine"
+        /** 物理削除（30日）より早めに全件を取り直し、削除を取りこぼさない（設計書11章） */
+        const val FULL_REFETCH_AFTER_MS = 25L * 24 * 3600 * 1000
+    }
+}
+
+/** 昨日以前に完了した TODO と、期限の切れた猶予期間を端末内から除く */
+fun LocalState.pruned(now: Long): LocalState {
+    val startOfToday = Ordering.startOfDay(LocalDate.now())
+    val keep = todos.filterValues { t ->
+        !t.done || (t.doneAt ?: Long.MAX_VALUE) >= startOfToday || t.id in pending
+    }
+    return copy(todos = keep, grace = grace.filterValues { it.until > now })
+}

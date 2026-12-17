@@ -3,12 +3,14 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--
       TODO のデータ（DataStore と Firestore のキャッシュ）は自動バックアップと端末間の移行から外す（設計書15章）。
       機種変更時はサインイン後に Firestore から取り直す。
     -->
     <application
+        android:name=".FamilyTodoApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -27,6 +29,38 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          ウィジェットから開く追加・編集シート。他のアプリから編集や削除の画面を起動させないよう公開しない（設計書15章）
+        -->
+        <activity
+            android:name=".widget.WidgetSheetActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FamilyTodo.Translucent"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- 見出しのタップで開く表示対象の選択（公開しない） -->
+        <activity
+            android:name=".widget.WidgetTargetActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FamilyTodo.Translucent" />
+
+        <!--
+          ウィジェットを置くときの表示対象の選択。ランチャー（別のアプリ）から開かれるので、これだけは公開する。
+          できるのは表示対象を選ぶことだけ。
+        -->
+        <activity-alias
+            android:name=".widget.WidgetConfigureActivity"
+            android:exported="true"
+            android:targetActivity=".widget.WidgetTargetActivity">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- ホーム画面ウィジェット（Glance） -->
         <receiver

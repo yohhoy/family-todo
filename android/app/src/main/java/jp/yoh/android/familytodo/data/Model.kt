@@ -1,0 +1,148 @@
+package jp.yoh.android.familytodo.data
+
+import kotlinx.serialization.Serializable
+
+/** 文字数の上限（設計書3章・13章・14章）。入力欄でもこの文字数で止める */
+object Limits {
+    const val TITLE = 50
+    const val NOTE = 200
+    const val CATEGORY_NAME = 30
+    const val NICKNAME = 20
+    const val MAX_GRACE_SECONDS = 10
+    const val DEFAULT_GRACE_SECONDS = 5
+}
+
+/** Firestore の families/{familyId}/todos/{todoId}（設計書13章）。時刻はエポックミリ秒 */
+@Serializable
+data class TodoItem(
+    val id: String,
+    val categoryId: String,
+    val title: String,
+    val note: String = "",
+    val done: Boolean = false,
+    val doneBy: String? = null,
+    val doneAt: Long? = null,
+    val assigneeUid: String? = null,
+    /** 期限日 "YYYY-MM-DD" */
+    val dueDate: String? = null,
+    val important: Boolean = false,
+    val order: Double = 0.0,
+    val deleted: Boolean = false,
+    val createdBy: String = "",
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+)
+
+/** families/{familyId}/categories/{categoryId} */
+@Serializable
+data class Category(
+    val id: String,
+    val name: String,
+    val order: Double = 0.0,
+    val deleting: Boolean = false,
+)
+
+/** 並べ方（設計書4章）。端末ごとに保存する */
+@Serializable
+enum class SortMode { MANUAL, TITLE_ASC, TITLE_DESC }
+
+/** 一覧・ウィジェットの表示対象（設計書4章・5章） */
+@Serializable
+sealed interface ViewTarget {
+    @Serializable
+    data object All : ViewTarget
+
+    @Serializable
+    data object Mine : ViewTarget
+
+    @Serializable
+    data class OfCategory(val categoryId: String) : ViewTarget
+}
+
+/**
+ * 完了・重要を切り替えた直後の猶予期間（設計書6章）。
+ * 期間中は、切り替える前の値（sortDone など）で並べ、行をその場に残す。
+ */
+@Serializable
+data class GraceMark(
+    val until: Long,
+    val sortDone: Boolean,
+    val sortImportant: Boolean,
+    val sortDoneAt: Long?,
+)
+
+/** 端末ごとの設定 */
+@Serializable
+data class DeviceSettings(
+    val sortMode: SortMode = SortMode.MANUAL,
+    val graceSeconds: Int = Limits.DEFAULT_GRACE_SECONDS,
+    /** 「すべて」「自分の担当」から追加するときのカテゴリ（設計書6章） */
+    val lastCategoryId: String? = null,
+    /** ウィジェットごとの表示対象。キーは appWidgetId */
+    val widgetTargets: Map<Int, ViewTarget> = emptyMap(),
+)
+
+/**
+ * 端末内に保存する状態のすべて（DataStore に JSON で保存）。
+ * アプリとウィジェットはここから描画し、Firestore へは直接見に行かない（設計書11章）。
+ */
+@Serializable
+data class LocalState(
+    val uid: String? = null,
+    val familyId: String? = null,
+    /** 自分が家族のメンバーでなくなった（家族ドキュメントを読めない） */
+    val notMember: Boolean = false,
+    /** FCM のトピック family_{familyId} に登録済みの家族 */
+    val topicFamilyId: String? = null,
+    val memberUids: List<String> = emptyList(),
+    val memberNames: Map<String, String> = emptyMap(),
+    /** 最後に取得したときの families/{familyId}.changedAt */
+    val changedAt: Long? = null,
+    /** 差分取得の基準時刻 = これまでに受け取った TODO の updatedAt の最大値 */
+    val cursor: Long? = null,
+    /** 最後にサーバーと突き合わせた時刻（25日を過ぎたら全件を取り直す） */
+    val lastSyncAt: Long = 0,
+    val todos: Map<String, TodoItem> = emptyMap(),
+    val categories: Map<String, Category> = emptyMap(),
+    /** 未送信の操作。TODO の ID ごとに、自分が変えた項目名（設計書11章「即応性と通信量の改善」の1） */
+    val pending: Map<String, Set<String>> = emptyMap(),
+    val grace: Map<String, GraceMark> = emptyMap(),
+    val settings: DeviceSettings = DeviceSettings(),
+) {
+    /** 表示に使うカテゴリ（削除中を含む）。order、名前の順 */
+    val sortedCategories: List<Category>
+        get() = categories.values.sortedWith(compareBy<Category>({ it.order }, { it.name }, { it.id }))
+
+    /** 選べるカテゴリ（削除中を除く） */
+    val selectableCategories: List<Category>
+        get() = sortedCategories.filter { !it.deleting }
+
+    fun memberName(uid: String?): String? = when {
+        uid == null -> null
+        uid in memberUids -> memberNames[uid] ?: "?"
+        else -> LEFT_MEMBER
+    }
+
+    companion object {
+        const val LEFT_MEMBER = "（退出したメンバー）"
+    }
+}
+
+/** 項目名（未送信の操作の記録と、Firestore のフィールド名に使う） */
+object Field {
+    const val CATEGORY_ID = "categoryId"
+    const val TITLE = "title"
+    const val NOTE = "note"
+    const val DONE = "done"
+    const val DONE_BY = "doneBy"
+    const val DONE_AT = "doneAt"
+    const val ASSIGNEE = "assigneeUid"
+    const val DUE_DATE = "dueDate"
+    const val IMPORTANT = "important"
+    const val ORDER = "order"
+    const val DELETED = "deleted"
+    const val DELETED_AT = "deletedAt"
+    const val CREATED_BY = "createdBy"
+    const val CREATED_AT = "createdAt"
+    const val UPDATED_AT = "updatedAt"
+}

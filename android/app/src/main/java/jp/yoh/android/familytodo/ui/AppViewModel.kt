@@ -1,0 +1,240 @@
+package jp.yoh.android.familytodo.ui
+
+import android.app.Activity
+import android.app.Application
+import android.util.Log
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.Query
+import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.ApiException
+import jp.yoh.android.familytodo.data.Field
+import jp.yoh.android.familytodo.data.Invite
+import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.NewTodo
+import jp.yoh.android.familytodo.data.NotReadyException
+import jp.yoh.android.familytodo.data.Refs
+import jp.yoh.android.familytodo.data.SortMode
+import jp.yoh.android.familytodo.data.TodoEdit
+import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.toTodo
+import jp.yoh.android.familytodo.graph
+import jp.yoh.android.familytodo.sync.SyncResult
+import jp.yoh.android.familytodo.widget.Widgets
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+/** どの画面を出すか */
+enum class Phase { LOADING, LOGIN, SETUP, MAIN }
+
+/**
+ * アプリとウィジェットから開くシートで共有する ViewModel。
+ * 表示は端末内の状態（LocalStore）から作り、操作は TodoRepository に渡す。
+ */
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val graph = app.graph
+    private val repo = graph.repo
+
+    /** null は DataStore の読み込み前 */
+    val state: StateFlow<LocalState?> = graph.store.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _signedIn = MutableStateFlow(graph.auth().currentUser != null)
+    val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+
+    private val _resolving = MutableStateFlow(false)
+    val resolving: StateFlow<Boolean> = _resolving.asStateFlow()
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    private val _busy = MutableStateFlow(false)
+    /** 家族の作成・参加、カテゴリ削除、招待コードの発行の最中 */
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages
+
+    private val _invite = MutableStateFlow<Invite?>(null)
+    val invite: StateFlow<Invite?> = _invite.asStateFlow()
+
+    val googleDisplayName: String? get() = graph.auth().currentUser?.displayName
+
+    private fun say(resId: Int, vararg args: Any) {
+        _messages.tryEmit(getApplication<Application>().getString(resId, *args))
+    }
+
+    private fun sayError(e: Throwable) {
+        when (e) {
+            is ApiException -> say(
+                when (e.code) {
+                    "offline" -> R.string.error_offline
+                    "not_allowed" -> R.string.error_not_allowed
+                    "already_member" -> R.string.error_already_member
+                    "invalid_code" -> R.string.error_invalid_code
+                    "code_used" -> R.string.error_code_used
+                    "code_expired" -> R.string.error_code_expired
+                    "not_member" -> R.string.error_not_member
+                    "worker_url_not_set" -> R.string.error_worker_url
+                    else -> return say(R.string.error_generic, e.code)
+                },
+            )
+            is NotReadyException -> say(R.string.not_ready)
+            else -> say(R.string.error_generic, e.javaClass.simpleName)
+        }
+    }
+
+    /** 起動時: 家族が分かっていれば同期、分からなければ users/{uid} から探す */
+    fun start() {
+        if (!_signedIn.value) return
+        viewModelScope.launch {
+            val s = graph.store.current()
+            if (s.familyId == null) _resolving.value = true
+            val r = graph.sync.sync()
+            _resolving.value = false
+            if (r is SyncResult.Ok) Widgets.updateAll(getApplication())
+        }
+    }
+
+    // ----- サインインと家族 -----
+
+    fun signIn(activity: Activity) {
+        viewModelScope.launch {
+            try {
+                val clientIdRes = activity.resources.getIdentifier("default_web_client_id", "string", activity.packageName)
+                check(clientIdRes != 0) { "default_web_client_id missing: put google-services.json in android/app/" }
+                val option = GetSignInWithGoogleOption.Builder(activity.getString(clientIdRes)).build()
+                val result = CredentialManager.create(activity)
+                    .getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(option).build())
+                val cred = result.credential
+                check(cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+                val idToken = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                graph.auth().signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+                _signedIn.value = true
+                start()
+            } catch (e: GetCredentialCancellationException) {
+                // 利用者が閉じた
+            } catch (e: NoCredentialException) {
+                // 端末に Google アカウントが無い
+                say(R.string.sign_in_failed)
+            } catch (e: Exception) {
+                Log.w(TAG, "sign-in failed: ${e.javaClass.simpleName}")
+                say(R.string.sign_in_failed)
+            }
+        }
+    }
+
+    private fun joined(familyId: String) {
+        viewModelScope.launch {
+            graph.store.update { it.copy(familyId = familyId, notMember = false, cursor = null, changedAt = null) }
+            graph.sync.sync(forceFull = true)
+            Widgets.updateAll(getApplication())
+        }
+    }
+
+    fun createFamily(nickname: String) = runBusy { joined(graph.api.createFamily(nickname.trim())) }
+
+    fun joinFamily(code: String, nickname: String) = runBusy { joined(graph.api.join(code.trim(), nickname.trim())) }
+
+    private fun runBusy(block: suspend () -> Unit) {
+        if (_busy.value) return
+        viewModelScope.launch {
+            _busy.value = true
+            try {
+                block()
+            } catch (e: Exception) {
+                sayError(e)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    // ----- 一覧 -----
+
+    /** 手動更新（設計書4章）。定期更新と同じ取得処理をすぐに1回行う */
+    fun refresh() {
+        if (_refreshing.value) return
+        viewModelScope.launch {
+            _refreshing.value = true
+            when (graph.sync.sync()) {
+                is SyncResult.Offline -> say(R.string.offline_cannot_refresh)
+                is SyncResult.Failed -> say(R.string.refresh_failed)
+                else -> Unit
+            }
+            Widgets.updateAll(getApplication())
+            _refreshing.value = false
+        }
+    }
+
+    /** TODO の操作。シートを閉じても途中で止まらないよう、アプリ全体のスコープで行う */
+    private fun op(block: suspend () -> Unit) {
+        graph.appScope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                sayError(e)
+            }
+        }
+    }
+
+    fun add(input: NewTodo) = op { repo.addTodo(input) }
+    fun edit(id: String, edit: TodoEdit) = op { repo.editTodo(id, edit) }
+    fun toggleDone(id: String) = op { repo.toggleDone(id) }
+    fun toggleImportant(id: String) = op { repo.toggleImportant(id) }
+    fun delete(id: String) = op { repo.deleteTodo(id) }
+    fun move(id: String, prevId: String?, nextId: String?) = op { repo.moveTodo(id, prevId, nextId) }
+    fun setSortMode(mode: SortMode) = op { repo.setSortMode(mode) }
+
+    // ----- 設定 -----
+
+    fun addCategory(name: String) = op { repo.addCategory(name) }
+    fun renameCategory(id: String, name: String) = op { repo.renameCategory(id, name) }
+    fun moveCategory(id: String, delta: Int) = op { repo.moveCategory(id, delta) }
+    fun changeNickname(name: String) = op { repo.changeNickname(name) }
+    fun setGraceSeconds(seconds: Int) = op { repo.setGraceSeconds(seconds) }
+
+    /** カテゴリの削除は Workers が行う（設計書12章）。途中で止まったものも同じ呼び出しで再開する */
+    fun deleteCategory(id: String, moveTo: String) = runBusy {
+        graph.api.deleteCategory(id, moveTo, graph.installationId())
+        graph.sync.sync()
+        Widgets.updateAll(getApplication())
+    }
+
+    fun issueInvite() = runBusy { _invite.value = graph.api.invite() }
+
+    // ----- 履歴 -----
+
+    /** 完了済みを完了が新しい順に20件ずつ（設計書3章・13章）。削除済みは除くので、20件より少ないことがある */
+    suspend fun loadHistory(after: DocumentSnapshot?): Pair<List<TodoItem>, DocumentSnapshot?> {
+        val familyId = graph.store.current().familyId ?: throw NotReadyException()
+        var q = Refs.todos(graph.db(), familyId)
+            .whereEqualTo(Field.DONE, true)
+            .orderBy(Field.DONE_AT, Query.Direction.DESCENDING)
+            .limit(HISTORY_PAGE.toLong())
+        if (after != null) q = q.startAfter(after)
+        val snap = q.get().await()
+        val last = snap.documents.lastOrNull()?.takeIf { snap.size() == HISTORY_PAGE }
+        return snap.documents.mapNotNull { it.toTodo() }.filter { !it.deleted } to last
+    }
+
+    companion object {
+        private const val TAG = "AppViewModel"
+        const val HISTORY_PAGE = 20
+    }
+}

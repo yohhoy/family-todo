@@ -1,0 +1,61 @@
+package jp.yoh.android.familytodo.sync
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
+
+/** WorkManager に登録する作業の名前と登録方法 */
+object Work {
+    private const val PERIODIC = "periodic-sync"
+    private const val SYNC_NOW = "sync-now"
+    private const val NOTIFY = "notify"
+    private const val GRACE = "grace-expiry"
+
+    private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    /** 取りこぼし対策の定期更新（1時間おき、設計書11章） */
+    fun schedulePeriodic(context: Context) {
+        val req = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS).setConstraints(online).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    /** FCM を受けたら、すぐに取得を始める。sender は通知を送った端末のインストール ID */
+    fun syncNow(context: Context, sender: String?) {
+        val req = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(online)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(workDataOf(SyncWorker.KEY_SENDER to sender))
+            .build()
+        // 取得中に次の通知が来ても取りこぼさないよう、後ろにつなぐ
+        WorkManager.getInstance(context).enqueueUniqueWork(SYNC_NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+    }
+
+    /**
+     * 家族への通知。猶予期間の秒数だけ遅らせ、その間に次の操作があれば登録し直す。
+     * 最後の操作から猶予期間が過ぎたときに1回だけ通知する（設計書11章）。
+     */
+    fun scheduleNotify(context: Context, graceSeconds: Int) {
+        val req = OneTimeWorkRequestBuilder<NotifyWorker>()
+            .setConstraints(online)
+            .setInitialDelay(graceSeconds.toLong(), TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(NOTIFY, ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** 猶予期間が過ぎたら、ウィジェットを並べ直す */
+    fun scheduleGraceExpiry(context: Context, graceSeconds: Int) {
+        if (graceSeconds <= 0) return
+        val req = OneTimeWorkRequestBuilder<GraceExpiryWorker>()
+            .setInitialDelay(graceSeconds * 1000L + 300, TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(GRACE, ExistingWorkPolicy.REPLACE, req)
+    }
+}
