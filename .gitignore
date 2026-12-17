@@ -46,6 +46,7 @@ worker/dist/
 
 # ===== Firebase CLI =====
 firebase/.firebase/
-firebase/firebase-debug*.log
-firebase/firestore-debug*.log
-firebase/ui-debug*.log
+firebase/node_modules/
+firebase-debug*.log
+firestore-debug*.log
+ui-debug*.log
