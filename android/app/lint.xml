@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 確かめたうえで止めている Lint の警告。新しい警告が埋もれないよう、理由のあるものだけをここに書く -->
+<lint>
+    <!--
+      家族のトピック（family_{familyId}）宛てに送る方式で、端末ごとのトークンを使わない（設計書11章）。
+      トークンが変わってもトピックの登録は FCM が引き継ぐため、onNewToken で行うことがない。
+    -->
+    <issue id="MissingFirebaseInstanceTokenRefresh" severity="ignore" />
+
+    <!--
+      Google サインインのクライアント ID（default_web_client_id）は google-services.json から作られる。
+      google-services.json はリポジトリに入れないので、無くてもビルドが通るよう名前で探している（AppViewModel.signIn）。
+    -->
+    <issue id="DiscouragedApi">
+        <ignore path="src/main/java/jp/yoh/android/familytodo/ui/AppViewModel.kt" />
+    </issue>
+</lint>

@@ -29,7 +29,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +58,12 @@ import jp.yoh.android.familytodo.data.TodoItem
 
 /** 上限を超える入力は受け付けない（残りの文字数を表示、設計書3章） */
 fun String.limit(max: Int): String = if (length <= max) this else take(max)
+
+/** 途中の高さで止めず、開くと全体を出すシート */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberFullSheetState(): SheetState =
+    rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
 
 @Composable
 private fun Remaining(text: String, max: Int) {
@@ -92,7 +100,7 @@ fun AddTodoSheet(
         onDismiss() // 1件ごとに閉じる
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding()) {
             OutlinedTextField(
                 value = title,
@@ -158,7 +166,7 @@ fun EditTodoSheet(
         onDismiss()
     }
 
-    ModalBottomSheet(onDismissRequest = ::saveAndClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = ::saveAndClose, sheetState = rememberFullSheetState()) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding()) {
             OutlinedTextField(
                 value = title,

@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -42,7 +43,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +67,7 @@ import jp.yoh.android.familytodo.data.Invite
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private val dateTime = DateTimeFormatter.ofPattern("M/d H:mm")
@@ -321,7 +322,13 @@ fun SettingsScreen(vm: AppViewModel, state: LocalState, busy: Boolean, invite: I
 private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean, invite: Invite?, context: Context) {
     val myName = state.uid?.let { state.memberNames[it] }.orEmpty()
     var nickname by rememberSaveable(myName) { mutableStateOf(myName) }
-    var grace by remember(state.settings.graceSeconds) { mutableFloatStateOf(state.settings.graceSeconds.toFloat()) }
+    val grace = remember(state.settings.graceSeconds) {
+        SliderState(
+            value = state.settings.graceSeconds.toFloat(),
+            steps = Limits.MAX_GRACE_SECONDS - 1,
+            trackRange = 0f..Limits.MAX_GRACE_SECONDS.toFloat(),
+        )
+    }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -336,13 +343,11 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
                 Text(stringResource(R.string.save))
             }
         }
-        Text(stringResource(R.string.grace_seconds, grace.toInt()))
+        Text(stringResource(R.string.grace_seconds, grace.value.roundToInt()))
         Slider(
-            value = grace,
-            onValueChange = { grace = it },
-            onValueChangeFinished = { vm.setGraceSeconds(grace.toInt()) },
-            valueRange = 0f..Limits.MAX_GRACE_SECONDS.toFloat(),
-            steps = Limits.MAX_GRACE_SECONDS - 1,
+            state = grace,
+            onValueChange = { grace.value = it },
+            onValueChangeFinished = { vm.setGraceSeconds(grace.value.roundToInt()) },
         )
         Text(stringResource(R.string.grace_lead), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))

@@ -26,7 +26,7 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "jp.yoh.android.familytodo"
-    // 最新の AndroidX が Android 37.1 以上でのコンパイルを要求するため。targetSdk とは別に上げてよい
+    // 最新の AndroidX が Android 37.1 以上でのコンパイルを要求する
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -36,8 +36,9 @@ android {
     defaultConfig {
         // 配布後は変えない（設計書14章）
         applicationId = "jp.yoh.android.familytodo"
-        minSdk = 26
-        targetSdk = 36
+        // 家族の端末は Android 17 以降に限る
+        minSdk = 37
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
 

@@ -1,15 +1,11 @@
 package jp.yoh.android.familytodo.sync
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
-import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.google.firebase.firestore.Source
 import jp.yoh.android.familytodo.R
@@ -42,24 +38,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 
-    /** Android 11 以前で急ぎの作業として動かすときに出す通知 */
-    override suspend fun getForegroundInfo(): ForegroundInfo {
-        val nm = applicationContext.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, applicationContext.getString(R.string.sync_channel), NotificationManager.IMPORTANCE_MIN),
-        )
-        val n = NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.drawable.ic_check)
-            .setContentTitle(applicationContext.getString(R.string.syncing))
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .build()
-        return ForegroundInfo(NOTIFICATION_ID, n)
-    }
-
     companion object {
         const val KEY_SENDER = "sender"
-        private const val CHANNEL = "sync"
-        private const val NOTIFICATION_ID = 1
     }
 }
 

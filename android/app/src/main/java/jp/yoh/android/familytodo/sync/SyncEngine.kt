@@ -127,7 +127,7 @@ class SyncEngine(
             fetched = undone.todos() + doneToday.todos()
         } else {
             // 基準時刻「以上」で絞り、同じ時刻の取りこぼしを防ぐ（重複は ID で除かれる）
-            fetched = todosRef.whereGreaterThanOrEqualTo(Field.UPDATED_AT, state.cursor!!.toTimestamp())
+            fetched = todosRef.whereGreaterThanOrEqualTo(Field.UPDATED_AT, state.cursor.toTimestamp())
                 .get(Source.SERVER).await().todos()
         }
 

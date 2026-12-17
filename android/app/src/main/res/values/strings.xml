@@ -102,7 +102,4 @@
     <string name="error_worker_url">WorkersのURLが設定されていません（local.properties）</string>
     <string name="error_generic">うまくいきませんでした（%1$s）</string>
 
-    <!-- 同期 -->
-    <string name="sync_channel">同期</string>
-    <string name="syncing">家族のTODOを更新しています</string>
 </resources>

@@ -2,6 +2,7 @@ package jp.yoh.android.familytodo.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.SyncResult
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.initialOf
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -71,7 +73,18 @@ data class WidgetStatus(val refreshing: Boolean = false, val offline: Boolean = 
 object Widgets {
     /** すべてのウィジェットを、端末内のデータで描き直す */
     suspend fun updateAll(context: Context) {
-        runCatching { TodoWidget().updateAll(context) }
+        logFailure("update widgets") { TodoWidget().updateAll(context) }
+    }
+
+    /** ウィジェットからの操作は呼び出し元に失敗を返せないので、失敗はログに残す（中身は出さない） */
+    suspend fun logFailure(what: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Widgets", "$what failed: ${e.javaClass.simpleName}")
+        }
     }
 
     fun targetName(context: Context, state: LocalState, target: ViewTarget): String = when (target) {
@@ -232,14 +245,14 @@ class TodoWidget : GlanceAppWidget() {
 class ToggleDoneAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[Widgets.KEY_TODO_ID] ?: return
-        runCatching { context.graph.repo.toggleDone(id) }
+        Widgets.logFailure("toggle done") { context.graph.repo.toggleDone(id) }
     }
 }
 
 class ToggleImportantAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[Widgets.KEY_TODO_ID] ?: return
-        runCatching { context.graph.repo.toggleImportant(id) }
+        Widgets.logFailure("toggle important") { context.graph.repo.toggleImportant(id) }
     }
 }
 
