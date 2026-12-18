@@ -20,6 +20,11 @@ export interface Env {
   FIRESTORE_EMULATOR_HOST?: string;
 }
 
+/** 本番とエミュレータで同じ部分 */
+function commonDeps(env: Env): Pick<Deps, "allowedEmails" | "now"> {
+  return { allowedEmails: parseAllowedEmails(env.ALLOWED_EMAILS), now: () => new Date() };
+}
+
 /**
  * Firebase エミュレータ用の Deps。署名のない IDトークンを受け入れ、FCM は送らずにログへ出す。
  * 誤って本番で有効になって認証を素通りしないよう、プロジェクト ID が demo- で始まるとき
@@ -30,13 +35,12 @@ function makeEmulatorDeps(env: Env, host: string): Deps {
     throw new Error("FIRESTORE_EMULATOR_HOST requires a demo- project id");
   }
   return {
+    ...commonDeps(env),
     fs: new Firestore(env.FIREBASE_PROJECT_ID, async () => "owner", `http://${host}/v1`),
     verifyIdToken: async (t) => verifyEmulatorIdToken(t, env.FIREBASE_PROJECT_ID),
     sendFamilyUpdate: async (familyId, sender) => {
       console.log(`[emulator] would notify family_${familyId} (sender: ${sender ?? "none"})`);
     },
-    allowedEmails: parseAllowedEmails(env.ALLOWED_EMAILS),
-    now: () => new Date(),
   };
 }
 
@@ -44,6 +48,7 @@ function makeDeps(env: Env): Deps {
   if (env.FIRESTORE_EMULATOR_HOST) return makeEmulatorDeps(env, env.FIRESTORE_EMULATOR_HOST);
   const token = () => getAccessToken(env.GCP_SERVICE_ACCOUNT_JSON);
   return {
+    ...commonDeps(env),
     fs: new Firestore(env.FIREBASE_PROJECT_ID, token),
     verifyIdToken: (t) => verifyIdToken(t, env.FIREBASE_PROJECT_ID),
     sendFamilyUpdate: async (familyId, sender) => {
@@ -54,8 +59,6 @@ function makeDeps(env: Env): Deps {
         console.error(`notify failed: ${e instanceof Error ? e.message : typeof e}`);
       }
     },
-    allowedEmails: parseAllowedEmails(env.ALLOWED_EMAILS),
-    now: () => new Date(),
   };
 }
 

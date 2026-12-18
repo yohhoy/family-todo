@@ -5,7 +5,7 @@
  * ログには IDトークン、招待コード、TODO やカテゴリの中身を出さない。
  */
 import { ArrayUnion, type Doc, Firestore, FirestoreError, SERVER_TIME, fieldFilter, type Write } from "./firestore";
-import { HttpError, json, parseDocId, parseNickname, readJsonObject } from "./http";
+import { HttpError, json, parseDocId, parseInstallationId, parseNickname, readJsonObject } from "./http";
 import type { VerifiedUser } from "./jwt";
 
 export interface Deps {
@@ -71,6 +71,18 @@ function memberUids(family: Doc | null): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
+/**
+ * uid が所属する家族の ID。users/{uid} の familyId と、家族の memberUids の両方で確かめる。
+ * 所属していなければ null。tx を渡すとトランザクション内で読む
+ */
+async function familyOf(deps: Deps, uid: string, tx?: string): Promise<string | null> {
+  const user = await deps.fs.get(`users/${uid}`, tx);
+  const familyId = user?.data.familyId;
+  if (typeof familyId !== "string" || familyId === "") return null;
+  const family = await deps.fs.get(`families/${familyId}`, tx);
+  return memberUids(family).includes(uid) ? familyId : null;
+}
+
 async function requireUser(request: Request, deps: Deps): Promise<VerifiedUser> {
   const m = /^Bearer\s+(\S+)$/.exec(request.headers.get("authorization") ?? "");
   if (!m) throw new HttpError(401, "unauthenticated");
@@ -79,31 +91,11 @@ async function requireUser(request: Request, deps: Deps): Promise<VerifiedUser> 
   return user;
 }
 
-/** 呼び出し元が所属する家族。users/{uid} の familyId と、家族の memberUids の両方で確かめる */
-async function requireMember(deps: Deps, uid: string): Promise<{ familyId: string; family: Doc }> {
-  const user = await deps.fs.get(`users/${uid}`);
-  const familyId = user?.data.familyId;
-  if (typeof familyId !== "string" || familyId === "") throw new HttpError(403, "not_member");
-  const family = await deps.fs.get(`families/${familyId}`);
-  if (!family || !memberUids(family).includes(uid)) throw new HttpError(403, "not_member");
-  return { familyId, family };
-}
-
-/** すでにどこかの家族のメンバーなら、その家族 ID（トランザクション内で読む） */
-async function currentFamilyOf(deps: Deps, uid: string, tx: string): Promise<string | null> {
-  const user = await deps.fs.get(`users/${uid}`, tx);
-  const familyId = user?.data.familyId;
-  if (typeof familyId !== "string" || familyId === "") return null;
-  const family = await deps.fs.get(`families/${familyId}`, tx);
-  return memberUids(family).includes(uid) ? familyId : null;
-}
-
-function parseInstallationId(value: unknown): string | null {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(value)) {
-    throw new HttpError(400, "invalid_installation_id");
-  }
-  return value;
+/** 呼び出し元が所属する家族の ID。所属していなければ 403 */
+async function requireFamily(deps: Deps, uid: string): Promise<string> {
+  const familyId = await familyOf(deps, uid);
+  if (!familyId) throw new HttpError(403, "not_member");
+  return familyId;
 }
 
 // ---------------------------------------------------------------------------
@@ -115,7 +107,7 @@ async function notify(request: Request, deps: Deps): Promise<Response> {
   const user = await requireUser(request, deps);
   const body = await readJsonObject(request);
   const sender = parseInstallationId(body.installationId);
-  const { familyId } = await requireMember(deps, user.uid);
+  const familyId = await requireFamily(deps, user.uid);
   await deps.sendFamilyUpdate(familyId, sender);
   return json({ ok: true });
 }
@@ -139,7 +131,7 @@ async function createFamily(request: Request, deps: Deps): Promise<Response> {
   const { fs } = deps;
 
   await fs.runTransaction(async (tx) => {
-    if (await currentFamilyOf(deps, user.uid, tx)) throw new HttpError(409, "already_member");
+    if (await familyOf(deps, user.uid, tx)) throw new HttpError(409, "already_member");
     const writes: Write[] = [
       fs.set(
         `families/${familyId}`,
@@ -168,7 +160,7 @@ async function createFamily(request: Request, deps: Deps): Promise<Response> {
 /** POST /invite  → { code, expiresAt } */
 async function invite(request: Request, deps: Deps): Promise<Response> {
   const user = await requireUser(request, deps);
-  const { familyId } = await requireMember(deps, user.uid);
+  const familyId = await requireFamily(deps, user.uid);
   const expiresAt = new Date(deps.now().getTime() + INVITE_TTL_MS);
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = newInviteCode();
@@ -206,7 +198,7 @@ async function join(request: Request, deps: Deps): Promise<Response> {
     const familyId = inv.data.familyId;
     if (typeof familyId !== "string") throw new HttpError(404, "invalid_code");
 
-    const current = await currentFamilyOf(deps, user.uid, tx);
+    const current = await familyOf(deps, user.uid, tx);
     if (current === familyId) return { writes: [], result: { familyId, joined: false } };
     if (current) throw new HttpError(409, "already_member");
 
@@ -246,7 +238,7 @@ async function deleteCategory(request: Request, deps: Deps): Promise<Response> {
   const moveTo = parseDocId(body.moveToCategoryId, "invalid_destination");
   const sender = parseInstallationId(body.installationId);
   if (moveTo === categoryId) throw new HttpError(400, "invalid_destination");
-  const { familyId } = await requireMember(deps, user.uid);
+  const familyId = await requireFamily(deps, user.uid);
   const { fs } = deps;
   const categories = `families/${familyId}/categories`;
 

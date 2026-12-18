@@ -103,10 +103,8 @@ export type FieldUpdate = [segments: string[], value: unknown];
 export interface StructuredQuery {
   from: { collectionId: string; allDescendants?: boolean }[];
   where?: unknown;
-  orderBy?: { field: { fieldPath: string }; direction?: "ASCENDING" | "DESCENDING" }[];
   limit?: number;
   select?: { fields: { fieldPath: string }[] };
-  startAt?: { values: FsValue[]; before?: boolean };
 }
 
 export class Firestore {
@@ -307,8 +305,4 @@ export class Firestore {
 
 export function fieldFilter(path: string, op: string, value: unknown): unknown {
   return { fieldFilter: { field: { fieldPath: path }, op, value: encodeValue(value) } };
-}
-
-export function andFilter(...filters: unknown[]): unknown {
-  return { compositeFilter: { op: "AND", filters } };
 }

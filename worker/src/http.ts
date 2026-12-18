@@ -38,12 +38,14 @@ export function charCount(s: string): number {
   return [...s].length;
 }
 
+export const NICKNAME_MAX = 20;
+
 /** ニックネーム: 前後の空白を除いて1〜20文字（設計書13章） */
 export function parseNickname(value: unknown): string {
   if (typeof value !== "string") throw new HttpError(400, "invalid_nickname");
   const name = value.trim();
   const n = charCount(name);
-  if (n < 1 || n > 20) throw new HttpError(400, "invalid_nickname");
+  if (n < 1 || n > NICKNAME_MAX) throw new HttpError(400, "invalid_nickname");
   return name;
 }
 
@@ -51,6 +53,15 @@ export function parseNickname(value: unknown): string {
 export function parseDocId(value: unknown, code: string): string {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
     throw new HttpError(400, code);
+  }
+  return value;
+}
+
+/** 送信元端末の Firebase インストール ID（任意）。自分が送った通知を見分けるのに使う（設計書12章） */
+export function parseInstallationId(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(value)) {
+    throw new HttpError(400, "invalid_installation_id");
   }
   return value;
 }
