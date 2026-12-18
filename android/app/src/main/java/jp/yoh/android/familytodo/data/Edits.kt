@@ -1,0 +1,79 @@
+package jp.yoh.android.familytodo.data
+
+/*
+ * 端末での操作のうち、Firestore を使わない部分（TodoRepository から使う）。
+ * 端末内の状態をどう変え、どの項目をサーバーに書くかを決める。
+ */
+
+/** 未送信の操作として、変えた項目名を記録する */
+fun LocalState.withPending(id: String, fields: Collection<String>): LocalState =
+    copy(pending = pending + (id to (pending[id].orEmpty() + fields)))
+
+/**
+ * 編集で実際に変わる項目と、その新しい値（Firestore のフィールド名がキー。null は値を消す）。
+ * 題名は前後の空白を除いて上限で切り、空になるなら変えない。メモは上限で切る。
+ */
+fun TodoEdit.changesFrom(old: TodoItem): Map<String, Any?> {
+    val changes = LinkedHashMap<String, Any?>()
+    title?.trim()?.take(Limits.TITLE)?.takeIf { it.isNotEmpty() && it != old.title }?.let { changes[Field.TITLE] = it }
+    note?.take(Limits.NOTE)?.takeIf { it != old.note }?.let { changes[Field.NOTE] = it }
+    categoryId?.takeIf { it != old.categoryId }?.let { changes[Field.CATEGORY_ID] = it }
+    when {
+        clearAssignee && old.assigneeUid != null -> changes[Field.ASSIGNEE] = null
+        assigneeUid != null && assigneeUid != old.assigneeUid -> changes[Field.ASSIGNEE] = assigneeUid
+    }
+    when {
+        clearDueDate && old.dueDate != null -> changes[Field.DUE_DATE] = null
+        dueDate != null && dueDate != old.dueDate -> changes[Field.DUE_DATE] = dueDate
+    }
+    important?.takeIf { it != old.important }?.let { changes[Field.IMPORTANT] = it }
+    return changes
+}
+
+/** [changesFrom] の結果を端末内の TODO に当てる */
+fun TodoItem.withChanges(changes: Map<String, Any?>, now: Long): TodoItem = copy(
+    title = changes[Field.TITLE] as? String ?: title,
+    note = changes[Field.NOTE] as? String ?: note,
+    categoryId = changes[Field.CATEGORY_ID] as? String ?: categoryId,
+    assigneeUid = if (Field.ASSIGNEE in changes) changes[Field.ASSIGNEE] as String? else assigneeUid,
+    dueDate = if (Field.DUE_DATE in changes) changes[Field.DUE_DATE] as String? else dueDate,
+    important = changes[Field.IMPORTANT] as? Boolean ?: important,
+    updatedAt = now,
+)
+
+/** 完了と取り消し。完了者は自分、完了時刻は端末の時刻（サーバーにはサーバーの時刻を書く） */
+fun TodoItem.toggledDone(uid: String, now: Long): TodoItem =
+    if (done) copy(done = false, doneBy = null, doneAt = null, updatedAt = now)
+    else copy(done = true, doneBy = uid, doneAt = now, updatedAt = now)
+
+/** 完了・重要を切り替える前の値で、猶予期間を付ける（設計書6章） */
+fun LocalState.withGrace(prev: TodoItem, now: Long): LocalState {
+    val mark = Ordering.graceFor(prev, grace[prev.id], now, settings.graceSeconds) ?: return this
+    return copy(grace = grace + (prev.id to mark))
+}
+
+/**
+ * ドラッグで prevId と nextId の間に動かしたときに、order を書き換える TODO とその値。
+ * 動かした1件だけ前後2件の中間にする。差が小さすぎるときは全件を等間隔に振り直す（設計書13章）。
+ */
+fun LocalState.ordersAfterMove(id: String, prevId: String?, nextId: String?): Map<String, Double> {
+    val moved = todos[id] ?: return emptyMap()
+    val mid = Ordering.orderBetween(prevId?.let { todos[it]?.order }, nextId?.let { todos[it]?.order })
+    if (mid != null) return mapOf(id to mid)
+    val manual = todos.values.filter { !it.deleted && it.id != id }
+        .sortedWith(compareBy({ it.order }, { it.createdAt }, { it.id }))
+        .toMutableList()
+    val at = nextId?.let { n -> manual.indexOfFirst { it.id == n } }?.takeIf { it >= 0 } ?: manual.size
+    manual.add(at, moved)
+    return Ordering.renumber(manual).filter { (tid, o) -> todos[tid]?.order != o }
+}
+
+/** カテゴリを1つ上（delta = -1）か下（+1）へ動かしたときに、order を書き換えるカテゴリとその値 */
+fun LocalState.categoryOrdersAfterMove(id: String, delta: Int): Map<String, Double> {
+    val list = sortedCategories.toMutableList()
+    val from = list.indexOfFirst { it.id == id }
+    val to = from + delta
+    if (from < 0 || to !in list.indices) return emptyMap()
+    list.add(to, list.removeAt(from))
+    return list.mapIndexed { i, c -> c.id to i.toDouble() }.filter { (cid, o) -> categories[cid]?.order != o }.toMap()
+}

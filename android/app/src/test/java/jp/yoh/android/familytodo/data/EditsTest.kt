@@ -1,0 +1,145 @@
+package jp.yoh.android.familytodo.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 端末での操作で、端末内をどう変え、どの項目をサーバーに書くか（TodoRepository） */
+class EditsTest {
+    private val old = TodoItem(
+        id = "t1", categoryId = "c1", title = "牛乳", note = "1本",
+        assigneeUid = "papa", dueDate = "2026-12-20", important = false, updatedAt = 1,
+    )
+
+    // ----- 編集 -----
+
+    @Test
+    fun editWritesOnlyTheChangedFields() {
+        val edit = TodoEdit(title = "牛乳", note = "2本", categoryId = "c1", important = true)
+        assertEquals(mapOf(Field.NOTE to "2本", Field.IMPORTANT to true), edit.changesFrom(old))
+    }
+
+    @Test
+    fun titleIsTrimmedCutAndNeverEmptied() {
+        assertEquals(mapOf(Field.TITLE to "卵"), TodoEdit(title = "  卵 ").changesFrom(old))
+        assertTrue(TodoEdit(title = "   ").changesFrom(old).isEmpty())
+        assertTrue(TodoEdit(title = " 牛乳 ").changesFrom(old).isEmpty())
+        val long = "あ".repeat(Limits.TITLE + 5)
+        assertEquals("あ".repeat(Limits.TITLE), TodoEdit(title = long).changesFrom(old)[Field.TITLE])
+    }
+
+    @Test
+    fun noteIsCutButMayBeEmptied() {
+        assertEquals(mapOf(Field.NOTE to ""), TodoEdit(note = "").changesFrom(old))
+        val long = "x".repeat(Limits.NOTE + 1)
+        assertEquals(Limits.NOTE, (TodoEdit(note = long).changesFrom(old)[Field.NOTE] as String).length)
+    }
+
+    @Test
+    fun assigneeAndDueDateCanBeSetOrCleared() {
+        assertEquals(mapOf(Field.ASSIGNEE to "me"), TodoEdit(assigneeUid = "me").changesFrom(old))
+        val cleared = TodoEdit(clearAssignee = true, clearDueDate = true).changesFrom(old)
+        assertEquals(mapOf(Field.ASSIGNEE to null, Field.DUE_DATE to null), cleared)
+        // もともと無いものを外しても書かない
+        val none = old.copy(assigneeUid = null, dueDate = null)
+        assertTrue(TodoEdit(clearAssignee = true, clearDueDate = true).changesFrom(none).isEmpty())
+        assertEquals(mapOf(Field.DUE_DATE to "2026-12-24"), TodoEdit(dueDate = "2026-12-24").changesFrom(none))
+    }
+
+    @Test
+    fun changesAreAppliedLocally() {
+        val changes = TodoEdit(title = "卵", categoryId = "c2", clearAssignee = true, important = true).changesFrom(old)
+        val t = old.withChanges(changes, now = 99)
+        assertEquals(old.copy(title = "卵", categoryId = "c2", assigneeUid = null, important = true, updatedAt = 99), t)
+        // 変えていない項目（メモ、期限日）は残る
+        assertEquals("1本", t.note)
+        assertEquals("2026-12-20", t.dueDate)
+    }
+
+    @Test
+    fun pendingFieldsAccumulate() {
+        val s = LocalState().withPending("t1", listOf(Field.TITLE)).withPending("t1", listOf(Field.DONE, Field.TITLE))
+            .withPending("t2", listOf(Field.ORDER))
+        assertEquals(mapOf("t1" to setOf(Field.TITLE, Field.DONE), "t2" to setOf(Field.ORDER)), s.pending)
+    }
+
+    // ----- 完了と猶予期間 -----
+
+    @Test
+    fun togglingDoneRecordsWhoAndWhenAndUndoClearsThem() {
+        val done = old.toggledDone("me", now = 50)
+        assertTrue(done.done)
+        assertEquals("me", done.doneBy)
+        assertEquals(50L, done.doneAt)
+        val undone = done.toggledDone("papa", now = 60)
+        assertFalse(undone.done)
+        assertNull(undone.doneBy)
+        assertNull(undone.doneAt)
+        assertEquals(60L, undone.updatedAt)
+    }
+
+    @Test
+    fun graceIsAddedOnlyWhenEnabled() {
+        val s = LocalState(settings = DeviceSettings(graceSeconds = 5)).withGrace(old, now = 1_000)
+        assertEquals(6_000L, s.grace.getValue("t1").until)
+        assertFalse(s.grace.getValue("t1").sortDone)
+        val off = LocalState(settings = DeviceSettings(graceSeconds = 0))
+        assertSame(off, off.withGrace(old, now = 1_000))
+    }
+
+    // ----- 並べ替え -----
+
+    private fun todos(vararg orders: Pair<String, Double>) =
+        LocalState(todos = orders.associate { (id, o) -> id to TodoItem(id = id, categoryId = "c1", title = id, order = o) })
+
+    @Test
+    fun moveWritesOnlyTheMovedTodoWhenThereIsRoom() {
+        val s = todos("a" to 0.0, "b" to 1.0, "c" to 2.0)
+        assertEquals(mapOf("c" to 0.5), s.ordersAfterMove("c", "a", "b"))
+        assertEquals(mapOf("c" to -1.0), s.ordersAfterMove("c", null, "a")) // 先頭へ
+        assertEquals(mapOf("a" to 3.0), s.ordersAfterMove("a", "c", null)) // 末尾へ
+    }
+
+    @Test
+    fun moveRenumbersEverythingWhenThereIsNoRoom() {
+        // a と b の order が同じなので、間に入れられない
+        val s = todos("a" to 1.0, "b" to 1.0, "c" to 5.0, "d" to 7.0)
+        val orders = s.ordersAfterMove("d", "a", "b")
+        // 並びは a, d, b, c → 0, 1, 2, 3。値が変わるものだけ書く
+        assertEquals(mapOf("a" to 0.0, "d" to 1.0, "b" to 2.0, "c" to 3.0), orders)
+        // b と c の間に d を入れる: a, b, d, c → 0, 1, 2, 3。a と b は変わらないので書かない
+        val partly = todos("a" to 0.0, "b" to 1.0, "c" to 1.0, "d" to 3.0)
+        assertEquals(mapOf("d" to 2.0, "c" to 3.0), partly.ordersAfterMove("d", "b", "c"))
+    }
+
+    @Test
+    fun movingAnUnknownTodoWritesNothing() {
+        assertTrue(todos("a" to 0.0).ordersAfterMove("gone", "a", null).isEmpty())
+    }
+
+    @Test
+    fun categoryMovesUpAndDownWithinBounds() {
+        val s = LocalState(
+            categories = listOf(Category("x", "X", 0.0), Category("y", "Y", 1.0), Category("z", "Z", 2.0))
+                .associateBy { it.id },
+        )
+        assertEquals(mapOf("y" to 0.0, "x" to 1.0), s.categoryOrdersAfterMove("y", -1))
+        assertEquals(mapOf("y" to 2.0, "z" to 1.0), s.categoryOrdersAfterMove("y", +1))
+        assertTrue(s.categoryOrdersAfterMove("x", -1).isEmpty())
+        assertTrue(s.categoryOrdersAfterMove("z", +1).isEmpty())
+        assertTrue(s.categoryOrdersAfterMove("nope", +1).isEmpty())
+    }
+
+    @Test
+    fun overlappingCategoryOrdersAreRenumbered() {
+        // order が重なっていると名前順で並ぶ。動かすと全件を 0, 1, 2 に振り直す
+        val s = LocalState(
+            categories = listOf(Category("x", "A", 0.0), Category("y", "B", 0.0), Category("z", "C", 0.0))
+                .associateBy { it.id },
+        )
+        assertEquals(mapOf("z" to 1.0, "y" to 2.0), s.categoryOrdersAfterMove("z", -1))
+    }
+}

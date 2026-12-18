@@ -67,9 +67,6 @@ class TodoRepository(
         Widgets.updateAll(context)
     }
 
-    private fun LocalState.withPending(id: String, fields: Collection<String>): LocalState =
-        copy(pending = pending + (id to (pending[id].orEmpty() + fields)))
-
     // ----- TODO -----
 
     suspend fun addTodo(input: NewTodo): String {
@@ -124,33 +121,13 @@ class TodoRepository(
         if (edit.isEmpty()) return
         val (_, familyId, before) = session()
         val old = before.todos[id] ?: return
-        val changes = LinkedHashMap<String, Any?>()
-        edit.title?.trim()?.take(Limits.TITLE)?.takeIf { it.isNotEmpty() && it != old.title }?.let { changes[Field.TITLE] = it }
-        edit.note?.take(Limits.NOTE)?.takeIf { it != old.note }?.let { changes[Field.NOTE] = it }
-        edit.categoryId?.takeIf { it != old.categoryId }?.let { changes[Field.CATEGORY_ID] = it }
-        when {
-            edit.clearAssignee && old.assigneeUid != null -> changes[Field.ASSIGNEE] = null
-            edit.assigneeUid != null && edit.assigneeUid != old.assigneeUid -> changes[Field.ASSIGNEE] = edit.assigneeUid
-        }
-        when {
-            edit.clearDueDate && old.dueDate != null -> changes[Field.DUE_DATE] = null
-            edit.dueDate != null && edit.dueDate != old.dueDate -> changes[Field.DUE_DATE] = edit.dueDate
-        }
-        edit.important?.takeIf { it != old.important }?.let { changes[Field.IMPORTANT] = it }
+        val changes = edit.changesFrom(old)
         if (changes.isEmpty()) return
 
         val now = clock()
         val state = store.update { s ->
             val t = s.todos[id] ?: return@update s
-            val updated = t.copy(
-                title = changes[Field.TITLE] as? String ?: t.title,
-                note = changes[Field.NOTE] as? String ?: t.note,
-                categoryId = changes[Field.CATEGORY_ID] as? String ?: t.categoryId,
-                assigneeUid = if (Field.ASSIGNEE in changes) changes[Field.ASSIGNEE] as String? else t.assigneeUid,
-                dueDate = if (Field.DUE_DATE in changes) changes[Field.DUE_DATE] as String? else t.dueDate,
-                important = changes[Field.IMPORTANT] as? Boolean ?: t.important,
-                updatedAt = now,
-            )
+            val updated = t.withChanges(changes, now)
             s.copy(todos = s.todos + (id to updated)).withPending(id, changes.keys)
         }
         writeTodo(familyId, id, changes)
@@ -165,8 +142,7 @@ class TodoRepository(
         var changes: Map<String, Any?> = emptyMap()
         val state = store.update { s ->
             val t = s.todos[id] ?: return@update s
-            val updated = if (t.done) t.copy(done = false, doneBy = null, doneAt = null, updatedAt = now)
-            else t.copy(done = true, doneBy = uid, doneAt = now, updatedAt = now)
+            val updated = t.toggledDone(uid, now)
             changes = if (updated.done) {
                 mapOf(Field.DONE to true, Field.DONE_BY to uid, Field.DONE_AT to FieldValue.serverTimestamp())
             } else {
@@ -197,11 +173,6 @@ class TodoRepository(
         afterChange(state.settings.graceSeconds)
     }
 
-    private fun LocalState.withGrace(prev: TodoItem, now: Long): LocalState {
-        val mark = Ordering.graceFor(prev, grace[prev.id], now, settings.graceSeconds) ?: return this
-        return copy(grace = grace + (prev.id to mark))
-    }
-
     /** 削除は deleted と deletedAt を書き込む論理削除（設計書11章） */
     suspend fun deleteTodo(id: String) {
         val (_, familyId) = session()
@@ -213,26 +184,11 @@ class TodoRepository(
         afterChange(state.settings.graceSeconds)
     }
 
-    /**
-     * ドラッグでの並べ替え。動かした1件だけ、前後2件の中間の order にする。
-     * 差が小さすぎるときは、そのとき全件を等間隔に振り直す（設計書13章）。
-     */
+    /** ドラッグでの並べ替え（[ordersAfterMove]） */
     suspend fun moveTodo(id: String, prevId: String?, nextId: String?) {
         val (_, familyId, s) = session()
-        val prev = prevId?.let { s.todos[it]?.order }
-        val next = nextId?.let { s.todos[it]?.order }
-        val mid = Ordering.orderBetween(prev, next)
-        val newOrders: Map<String, Double> = if (mid != null) {
-            mapOf(id to mid)
-        } else {
-            val manual = s.todos.values.filter { !it.deleted && it.id != id }
-                .sortedWith(compareBy({ it.order }, { it.createdAt }, { it.id }))
-                .toMutableList()
-            val moved = s.todos[id] ?: return
-            val at = nextId?.let { n -> manual.indexOfFirst { it.id == n } }?.takeIf { it >= 0 } ?: manual.size
-            manual.add(at, moved)
-            Ordering.renumber(manual).filter { (tid, o) -> s.todos[tid]?.order != o }
-        }
+        val newOrders = s.ordersAfterMove(id, prevId, nextId)
+        if (newOrders.isEmpty()) return
         val now = clock()
         val state = store.update { st ->
             var out = st
@@ -297,12 +253,8 @@ class TodoRepository(
     /** カテゴリを1つ上（delta = -1）か下（+1）へ。順番が重なっていたら全件を振り直す */
     suspend fun moveCategory(id: String, delta: Int) {
         val (_, familyId, s) = session()
-        val list = s.sortedCategories.toMutableList()
-        val from = list.indexOfFirst { it.id == id }
-        val to = from + delta
-        if (from < 0 || to !in list.indices) return
-        list.add(to, list.removeAt(from))
-        val newOrders = list.mapIndexed { i, c -> c.id to i.toDouble() }.filter { (cid, o) -> s.categories[cid]?.order != o }
+        val newOrders = s.categoryOrdersAfterMove(id, delta)
+        if (newOrders.isEmpty()) return
         store.update { st ->
             st.copy(categories = st.categories + newOrders.mapNotNull { (cid, o) -> st.categories[cid]?.let { cid to it.copy(order = o) } })
         }
