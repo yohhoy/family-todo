@@ -1,7 +1,9 @@
 package jp.yoh.android.familytodo.e2e
 
 import androidx.annotation.StringRes
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -112,6 +114,8 @@ class ListHistoryCategoryE2ETest {
             compose.waitUntil(15_000) { !exists(hasText("School")) }
 
             // 残り1つは、削除ボタンを押しても移動先を選ぶダイアログに進まない
+            // 前の削除の処理が終わるまで（取得とトピック登録の待ちを含む）ボタンは押せないので、押せるまで待つ
+            compose.waitUntil(30_000) { exists(hasContentDescription(s(R.string.delete)) and isEnabled()) }
             categoryDeleteButton(defaultName).performClick()
             compose.waitForIdle()
             assertFalse(exists(hasText(s(R.string.category_delete_title, defaultName))))
