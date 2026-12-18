@@ -98,6 +98,26 @@ object Backend {
         commitWithChangedAt(user, familyId, "categories/$categoryId", category, transforms)
     }
 
+    /** 家族の一員として TODO に削除の印を付ける（アプリと同じ形。セキュリティルールを通る） */
+    fun markDeletedAs(user: User, familyId: String, todoId: String) {
+        val family = "$DOCS/families/$familyId"
+        val writes = JSONArray()
+            .put(
+                JSONObject()
+                    .put("update", JSONObject().put("name", "$family/todos/$todoId").put("fields", JSONObject().put("deleted", bool(true))))
+                    .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("deleted")))
+                    .put("updateTransforms", JSONArray().put(serverTime("deletedAt")).put(serverTime("updatedAt")))
+                    .put("currentDocument", JSONObject().put("exists", true)),
+            )
+            .put(changedAtWrite(family))
+        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", writes), "Bearer ${user.idToken}")
+    }
+
+    private fun changedAtWrite(family: String) = JSONObject()
+        .put("update", JSONObject().put("name", family).put("fields", JSONObject()))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray()))
+        .put("updateTransforms", JSONArray().put(serverTime("changedAt")))
+
     /** 家族の下に新しいドキュメントを作り、同じ書き込みで家族の changedAt も進める */
     private fun commitWithChangedAt(user: User, familyId: String, path: String, fields: JSONObject, transforms: JSONArray) {
         val family = "$DOCS/families/$familyId"
@@ -108,12 +128,7 @@ object Backend {
                     .put("updateTransforms", transforms)
                     .put("currentDocument", JSONObject().put("exists", false)),
             )
-            .put(
-                JSONObject()
-                    .put("update", JSONObject().put("name", family).put("fields", JSONObject()))
-                    .put("updateMask", JSONObject().put("fieldPaths", JSONArray()))
-                    .put("updateTransforms", JSONArray().put(serverTime("changedAt"))),
-            )
+            .put(changedAtWrite(family))
         request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", writes), "Bearer ${user.idToken}")
     }
 
