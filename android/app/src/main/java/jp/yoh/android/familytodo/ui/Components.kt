@@ -35,6 +35,16 @@ import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TopAppBar
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import jp.yoh.android.familytodo.data.Limits
 
 /** 端末のライト・ダーク設定に合わせて切り替える（設計書7章）。配色は未決事項のため、当面は端末の壁紙に合わせた色を使う */
 @Composable
@@ -160,4 +170,41 @@ fun TodoRowView(
             )
         }
     }
+}
+
+private val dateTime = DateTimeFormatter.ofPattern("M/d H:mm")
+
+/** 日時を「12/18 9:05」の形で（履歴の完了日時、招待コードの期限） */
+internal fun formatMillis(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateTime)
+
+/** 戻るボタン付きの画面の枠（履歴、設定） */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BackScaffold(title: String, onBack: () -> Unit, snackbar: SnackbarHostState? = null, content: @Composable (Modifier) -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+        snackbarHost = { snackbar?.let { SnackbarHost(it) } },
+    ) { padding -> content(Modifier.padding(padding)) }
+}
+
+/** ニックネームの入力欄（家族の作成・参加と、詳細設定） */
+@Composable
+internal fun NicknameField(nickname: String, label: String, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = nickname,
+        onValueChange = { onChange(it.limit(Limits.NICKNAME)) },
+        label = { Text(label) },
+        singleLine = true,
+        supportingText = { RemainingChars(nickname, Limits.NICKNAME) },
+        modifier = modifier,
+    )
 }

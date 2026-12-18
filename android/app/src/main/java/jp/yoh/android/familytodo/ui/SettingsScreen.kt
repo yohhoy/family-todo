@@ -4,10 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,16 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,20 +24,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,186 +44,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import com.google.firebase.firestore.DocumentSnapshot
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.Invite
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
-import jp.yoh.android.familytodo.data.TodoItem
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
-
-private val dateTime = DateTimeFormatter.ofPattern("M/d H:mm")
-
-private fun formatMillis(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateTime)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BackScaffold(title: String, onBack: () -> Unit, snackbar: SnackbarHostState? = null, content: @Composable (Modifier) -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
-        },
-        snackbarHost = { snackbar?.let { SnackbarHost(it) } },
-    ) { padding -> content(Modifier.padding(padding)) }
-}
-
-// ---------------------------------------------------------------------------
-// ログイン・家族の作成と参加
-// ---------------------------------------------------------------------------
-
-@Composable
-fun LoginScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
-    val activity = LocalActivity.current ?: return
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        Column(
-            Modifier.padding(padding).fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(16.dp))
-            Text(stringResource(R.string.sign_in_lead), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(24.dp))
-            Button(onClick = { vm.signIn(activity) }) { Text(stringResource(R.string.sign_in_google)) }
-            if (BuildConfig.USE_FIREBASE_EMULATORS) {
-                // デバッグ版でエミュレータにつないでいるときだけ出す
-                var email by rememberSaveable { mutableStateOf("parent@example.com") }
-                Spacer(Modifier.height(32.dp))
-                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("エミュレータ用アカウント") }, singleLine = true)
-                OutlinedButton(onClick = { vm.signInForEmulator(email.trim()) }) { Text("エミュレータでサインイン") }
-            }
-        }
-    }
-}
-
-/** 家族の作成・参加（設計書3章）。ニックネームの初期値は Google アカウントの名前 */
-@Composable
-fun SetupScreen(vm: AppViewModel, state: LocalState, busy: Boolean, snackbar: SnackbarHostState) {
-    var nickname by rememberSaveable { mutableStateOf((vm.googleDisplayName ?: "").limit(Limits.NICKNAME)) }
-    var code by rememberSaveable { mutableStateOf("") }
-    val nickOk = nickname.isNotBlank()
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineSmall)
-            if (state.notMember) Text(stringResource(R.string.setup_not_member), color = MaterialTheme.colorScheme.error)
-            NicknameField(nickname, stringResource(R.string.setup_nickname), Modifier.fillMaxWidth()) { nickname = it }
-            Button(onClick = { vm.createFamily(nickname) }, enabled = nickOk && !busy, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.setup_create))
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text(stringResource(R.string.setup_join_lead), style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                value = code,
-                onValueChange = { code = it.uppercase().take(12) },
-                label = { Text(stringResource(R.string.setup_code)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(
-                onClick = { vm.joinFamily(code, nickname) },
-                enabled = nickOk && code.isNotBlank() && !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.setup_join)) }
-            if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 履歴
-// ---------------------------------------------------------------------------
-
-/** 履歴（設計書3章）。完了済みを新しい順に20件ずつ、完了者と完了日時を出す */
-@Composable
-fun HistoryScreen(vm: AppViewModel, state: LocalState, onBack: () -> Unit) {
-    val items = remember { mutableStateListOf<TodoItem>() }
-    var cursor by remember { mutableStateOf<DocumentSnapshot?>(null) }
-    var hasMore by remember { mutableStateOf(true) }
-    var loading by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val today = LocalDate.now()
-
-    fun loadMore() {
-        if (loading || !hasMore) return
-        loading = true
-        scope.launch {
-            try {
-                val (page, last) = vm.loadHistory(cursor)
-                items.addAll(page.filter { t -> items.none { it.id == t.id } })
-                cursor = last
-                hasMore = last != null
-                failed = false
-            } catch (e: Exception) {
-                failed = true
-            } finally {
-                loading = false
-            }
-        }
-    }
-    LaunchedEffect(Unit) { loadMore() }
-
-    BackScaffold(stringResource(R.string.history), onBack) { mod ->
-        LazyColumn(mod.fillMaxSize()) {
-            items(items, key = { it.id }) { t ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Text(t.title, style = MaterialTheme.typography.bodyLarge, textDecoration = TextDecoration.LineThrough)
-                    val who = state.memberName(t.doneBy) ?: LocalState.LEFT_MEMBER
-                    val category = state.categories[t.categoryId]?.name
-                    Text(
-                        listOfNotNull(category, stringResource(R.string.history_done_by, who, t.doneAt?.let(::formatMillis) ?: "")).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    t.dueDate?.let {
-                        Text(formatDue(it, today), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider()
-            }
-            item {
-                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        loading -> CircularProgressIndicator()
-                        failed -> TextButton(onClick = ::loadMore) { Text(stringResource(R.string.history_load_failed)) }
-                        hasMore -> {
-                            TextButton(onClick = ::loadMore) { Text(stringResource(R.string.history_more)) }
-                            // 末尾まで来たら続きを読む
-                            LaunchedEffect(items.size) { loadMore() }
-                        }
-                        items.isEmpty() -> Text(stringResource(R.string.history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 設定
-// ---------------------------------------------------------------------------
 
 /**
  * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、招待コード）。
@@ -369,17 +184,6 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
 }
 
 /** ニックネームの入力欄（家族の作成・参加と、詳細設定） */
-@Composable
-private fun NicknameField(nickname: String, label: String, modifier: Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = nickname,
-        onValueChange = { onChange(it.limit(Limits.NICKNAME)) },
-        label = { Text(label) },
-        singleLine = true,
-        supportingText = { RemainingChars(nickname, Limits.NICKNAME) },
-        modifier = modifier,
-    )
-}
 
 @Composable
 private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit) {
