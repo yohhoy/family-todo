@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { base64UrlEncode, resetKeyCache, verifyIdToken } from "../src/jwt";
+import { base64UrlEncode, resetKeyCache, verifyEmulatorIdToken, verifyIdToken } from "../src/jwt";
 
 const PROJECT = "demo-family-todo";
 const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
@@ -77,5 +77,32 @@ describe("verifyIdToken", () => {
     expect(await verifyIdToken(await sign(pair.privateKey, { alg: "RS256", kid: "zz" }, claims), PROJECT, fetcher, now)).toBeNull();
     expect(await verifyIdToken(await sign(pair.privateKey, { alg: "none", kid: "k1" }, claims), PROJECT, fetcher, now)).toBeNull();
     expect(await verifyIdToken("garbage", PROJECT, fetcher, now)).toBeNull();
+  });
+});
+
+describe("verifyEmulatorIdToken", () => {
+  const now = 1_800_000_000_000;
+  const sec = now / 1000;
+  const claims = {
+    iss: `https://securetoken.google.com/${PROJECT}`,
+    aud: PROJECT,
+    sub: "u1",
+    iat: sec,
+    auth_time: sec,
+    exp: sec + 3600,
+    email: "a@example.com",
+    email_verified: true,
+    firebase: { sign_in_provider: "google.com" },
+  };
+  const unsigned = (header: object, payload: object) =>
+    `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(JSON.stringify(payload))}.`;
+
+  it("reads an unsigned emulator token", () => {
+    expect(verifyEmulatorIdToken(unsigned({ alg: "none" }, claims), PROJECT, now)?.uid).toBe("u1");
+  });
+
+  it("still checks the claims and refuses signed-looking tokens", () => {
+    expect(verifyEmulatorIdToken(unsigned({ alg: "none" }, { ...claims, aud: "x" }), PROJECT, now)).toBeNull();
+    expect(verifyEmulatorIdToken(unsigned({ alg: "RS256" }, claims), PROJECT, now)).toBeNull();
   });
 });

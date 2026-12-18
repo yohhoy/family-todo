@@ -103,6 +103,26 @@ export async function verifyIdToken(
   const ok = await crypto.subtle.verify(RS256, key, signature, encoder.encode(`${h}.${p}`));
   if (!ok) return null;
 
+  return checkClaims(payload, projectId, nowMs);
+}
+
+/**
+ * Firebase Auth エミュレータが発行した IDトークン（署名なし、alg "none"）を読む。
+ * エミュレータ用の切り替え（index.ts）からだけ使う。本番では使わない。
+ */
+export function verifyEmulatorIdToken(token: string, projectId: string, nowMs: number = Date.now()): VerifiedUser | null {
+  const parts = token.split(".");
+  if (parts.length < 2) return null;
+  try {
+    const header = JSON.parse(decoder.decode(base64UrlDecode(parts[0]!))) as { alg?: string };
+    if (header.alg !== "none") return null;
+    return checkClaims(JSON.parse(decoder.decode(base64UrlDecode(parts[1]!))), projectId, nowMs);
+  } catch {
+    return null;
+  }
+}
+
+function checkClaims(payload: Record<string, unknown>, projectId: string, nowMs: number): VerifiedUser | null {
   const now = Math.floor(nowMs / 1000);
   const exp = payload.exp;
   const iat = payload.iat;

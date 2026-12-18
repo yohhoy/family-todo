@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-family-todo 'vitest run'",
-    "deploy": "firebase deploy --only firestore"
+    "deploy": "firebase deploy --only firestore",
+    "emulators": "firebase emulators:start --only firestore,auth --project demo-family-todo"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

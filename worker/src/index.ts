@@ -4,7 +4,7 @@
 import { type Deps, handleRequest, parseAllowedEmails, purgeDeletedTodos } from "./app";
 import { sendFamilyUpdate } from "./fcm";
 import { Firestore } from "./firestore";
-import { getAccessToken, verifyIdToken } from "./jwt";
+import { getAccessToken, verifyEmulatorIdToken, verifyIdToken } from "./jwt";
 
 export interface Env {
   /** Firebase のプロジェクト ID（wrangler.jsonc の vars） */
@@ -13,9 +13,35 @@ export interface Env {
   GCP_SERVICE_ACCOUNT_JSON: string;
   /** 家族を作成できる Google アカウントのメールアドレス。カンマ区切り（シークレット） */
   ALLOWED_EMAILS: string;
+  /**
+   * 手元の Firebase エミュレータにつなぐときだけ設定する（npm run dev:emulator）。
+   * 例: "127.0.0.1:8080"。本番の設定には書かない。
+   */
+  FIRESTORE_EMULATOR_HOST?: string;
+}
+
+/**
+ * Firebase エミュレータ用の Deps。署名のない IDトークンを受け入れ、FCM は送らずにログへ出す。
+ * 誤って本番で有効になって認証を素通りしないよう、プロジェクト ID が demo- で始まるとき
+ * （Firebase がローカル専用と見なすプロジェクト）にしか使わない。
+ */
+function makeEmulatorDeps(env: Env, host: string): Deps {
+  if (!env.FIREBASE_PROJECT_ID.startsWith("demo-")) {
+    throw new Error("FIRESTORE_EMULATOR_HOST requires a demo- project id");
+  }
+  return {
+    fs: new Firestore(env.FIREBASE_PROJECT_ID, async () => "owner", `http://${host}/v1`),
+    verifyIdToken: async (t) => verifyEmulatorIdToken(t, env.FIREBASE_PROJECT_ID),
+    sendFamilyUpdate: async (familyId, sender) => {
+      console.log(`[emulator] would notify family_${familyId} (sender: ${sender ?? "none"})`);
+    },
+    allowedEmails: parseAllowedEmails(env.ALLOWED_EMAILS),
+    now: () => new Date(),
+  };
 }
 
 function makeDeps(env: Env): Deps {
+  if (env.FIRESTORE_EMULATOR_HOST) return makeEmulatorDeps(env, env.FIRESTORE_EMULATOR_HOST);
   const token = () => getAccessToken(env.GCP_SERVICE_ACCOUNT_JSON);
   return {
     fs: new Firestore(env.FIREBASE_PROJECT_ID, token),
