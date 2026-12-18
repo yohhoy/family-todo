@@ -7,6 +7,8 @@ import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.data.withCategory
+import jp.yoh.android.familytodo.data.withPending
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -161,16 +163,30 @@ class ReconcileTest {
 
     @Test
     fun keepsOperationsMadeWhileChecking() {
-        val checked = mapOf("a" to setOf(Field.DONE), "b" to setOf(Field.TITLE))
-        val s = LocalState(
-            pending = mapOf(
-                "a" to setOf(Field.DONE), // 確かめた分だけ → 消す
-                "b" to setOf(Field.TITLE, Field.NOTE), // 確かめている間にメモも変えた → 残す
-                "c" to setOf(Field.IMPORTANT), // 確かめている間の新しい操作 → 残す
-            ),
-            pendingCategories = mapOf("c1" to setOf(CategoryField.NAME), "c2" to setOf(CategoryField.NAME, CategoryField.ORDER)),
-        ).withoutChecked(checked, mapOf("c1" to setOf(CategoryField.NAME), "c2" to setOf(CategoryField.NAME)))
-        assertEquals(setOf("b", "c"), s.pending.keys)
+        val c2 = Category("c2", "家")
+        val checked = LocalState()
+            .withPending("a", listOf(Field.DONE))
+            .withPending("b", listOf(Field.TITLE))
+            .withPending("same", listOf(Field.DONE))
+            .withCategory(shop, listOf(CategoryField.NAME))
+            .withCategory(c2, listOf(CategoryField.NAME))
+        val s = checked
+            .withPending("b", listOf(Field.NOTE)) // 確かめている間にメモも変えた → 残す
+            .withPending("same", listOf(Field.DONE)) // 同じ項目をもう一度変えた → 残す
+            .withPending("c", listOf(Field.IMPORTANT)) // 確かめている間の新しい操作 → 残す
+            .withCategory(c2, listOf(CategoryField.NAME))
+            .withoutChecked(checked)
+        assertEquals(setOf("b", "same", "c"), s.pending.keys)
+        assertEquals(s.pending.keys, s.pendingSeq.keys)
         assertEquals(setOf("c2"), s.pendingCategories.keys)
+        assertEquals(s.pendingCategories.keys, s.pendingCategorySeq.keys)
+    }
+
+    @Test
+    fun recordsFromBeforeSequenceNumbersAreForgottenOnceChecked() {
+        // 番号の無い古い版の記録も、確かめたら消す。確かめている間に操作があれば残す
+        val old = LocalState(pending = mapOf("a" to setOf(Field.DONE), "b" to setOf(Field.DONE)))
+        val s = old.withPending("b", listOf(Field.DONE)).withoutChecked(old)
+        assertEquals(setOf("b"), s.pending.keys)
     }
 }

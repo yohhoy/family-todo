@@ -37,6 +37,9 @@ class LocalStoreTest {
             categories = mapOf("c1" to Category("c1", "未分類", 0.0)),
             pending = mapOf("t1" to setOf(Field.DONE, Field.IMPORTANT)),
             pendingCategories = mapOf("c1" to setOf(CategoryField.NAME)),
+            opSeq = 7,
+            pendingSeq = mapOf("t1" to 6L),
+            pendingCategorySeq = mapOf("c1" to 7L),
             grace = mapOf("t1" to GraceMark(until = 200, sortDone = false, sortImportant = false, sortDoneAt = null)),
             settings = DeviceSettings(
                 sortMode = SortMode.TITLE_DESC,
@@ -51,10 +54,13 @@ class LocalStoreTest {
     @Test
     fun readsOldFilesWithUnknownOrMissingFields() {
         // 将来の版が足した項目は無視し、ない項目は既定値で補う
-        val s = read("""{"uid":"u1","futureField":1,"todos":{"t1":{"id":"t1","categoryId":"c1","title":"x","later":true}}}""")
+        val s = read("""{"uid":"u1","futureField":1,"todos":{"t1":{"id":"t1","categoryId":"c1","title":"x","later":true}},"pending":{"t1":["done"]}}""")
         assertEquals("u1", s.uid)
         assertEquals(TodoItem(id = "t1", categoryId = "c1", title = "x"), s.todos["t1"])
         assertEquals(DeviceSettings(), s.settings)
+        // 未送信の操作に番号が無い版の記録も失わない
+        assertEquals(mapOf("t1" to setOf(Field.DONE)), s.pending)
+        assertEquals(emptyMap<String, Long>(), s.pendingSeq)
     }
 
     @Test

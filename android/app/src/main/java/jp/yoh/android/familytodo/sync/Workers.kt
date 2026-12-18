@@ -68,32 +68,19 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
 
         // 未送信だった操作が拒否されていないか、サーバーの内容と突き合わせる
-        val snapshot = store.current()
-        var lost = false
-        try {
-            for ((id, fields) in snapshot.pending) {
-                val server = Refs.todos(db, familyId).document(id).get(Source.SERVER).await().toTodo()
-                store.update { s ->
-                    val r = reconcile(fields, s.todos[id], server)
-                    if (r.lost) lost = true
-                    s.copy(todos = if (r.todo == null) s.todos - id else s.todos + (id to r.todo))
-                }
-            }
-            for ((id, fields) in snapshot.pendingCategories) {
-                val server = Refs.categories(db, familyId).document(id).get(Source.SERVER).await().toCategory()
-                store.update { s ->
-                    val (next, categoryLost) = s.withReconciledCategory(id, fields, server)
-                    if (categoryLost) lost = true
-                    next
-                }
-            }
+        val lost = try {
+            reconcilePending(
+                current = store::current,
+                update = { store.update(it) },
+                readTodo = { Refs.todos(db, familyId).document(it).get(Source.SERVER).await().toTodo() },
+                readCategory = { Refs.categories(db, familyId).document(it).get(Source.SERVER).await().toCategory() },
+            )
         } catch (e: CancellationException) {
             throw e // 次の操作で登録し直された
         } catch (e: Exception) {
             if (e.isPermissionDenied) return Result.success() // 家族から外された
             return if (e.isOffline) Result.retry() else Result.failure()
         }
-        store.update { it.withoutChecked(snapshot.pending, snapshot.pendingCategories) }
         Widgets.updateAll(applicationContext)
         if (lost) {
             Handler(Looper.getMainLooper()).post {

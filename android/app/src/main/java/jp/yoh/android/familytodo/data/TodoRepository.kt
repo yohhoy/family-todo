@@ -265,7 +265,7 @@ class TodoRepository(
 
     /** Workers がカテゴリを削除したあと、そのカテゴリへの未送信の記録を消す（自分で消したので、突き合わせの対象にしない） */
     suspend fun forgetCategoryChanges(id: String) {
-        store.update { it.copy(pendingCategories = it.pendingCategories - id) }
+        store.update { it.copy(pendingCategories = it.pendingCategories - id, pendingCategorySeq = it.pendingCategorySeq - id) }
     }
 
     suspend fun setSortMode(mode: SortMode) {

@@ -5,14 +5,19 @@ package jp.yoh.android.familytodo.data
  * 端末内の状態をどう変え、どの項目をサーバーに書くかを決める。
  */
 
-/** 未送信の操作として、変えた項目名を記録する */
-fun LocalState.withPending(id: String, fields: Collection<String>): LocalState =
-    copy(pending = pending + (id to (pending[id].orEmpty() + fields)))
+/** 未送信の操作として、変えた項目名と操作の番号を記録する */
+fun LocalState.withPending(id: String, fields: Collection<String>): LocalState = copy(
+    pending = pending + (id to (pending[id].orEmpty() + fields)),
+    opSeq = opSeq + 1,
+    pendingSeq = pendingSeq + (id to opSeq + 1),
+)
 
 /** 端末内のカテゴリを差し替え、変えた項目を未送信として記録する */
 fun LocalState.withCategory(category: Category, changed: Collection<String>): LocalState = copy(
     categories = categories + (category.id to category),
     pendingCategories = pendingCategories + (category.id to (pendingCategories[category.id].orEmpty() + changed)),
+    opSeq = opSeq + 1,
+    pendingCategorySeq = pendingCategorySeq + (category.id to opSeq + 1),
 )
 
 /** 端末内の TODO を差し替え、変えた項目を未送信として記録する */

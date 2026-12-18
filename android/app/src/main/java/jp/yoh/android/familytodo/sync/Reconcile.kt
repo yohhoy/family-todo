@@ -52,11 +52,58 @@ fun LocalState.withCategories(categories: Map<String, Category>): LocalState = c
     ),
 )
 
-/** 突き合わせの済んだ未送信の記録を消す。確かめている間に増えた操作（項目が変わった記録）は残す */
-fun LocalState.withoutChecked(
-    checked: Map<String, Set<String>>,
-    checkedCategories: Map<String, Set<String>> = emptyMap(),
-): LocalState = copy(
-    pending = pending.filter { (id, fields) -> checked[id] != fields },
-    pendingCategories = pendingCategories.filter { (id, fields) -> checkedCategories[id] != fields },
-)
+/** [checked] のときから、この TODO への操作が増えていない */
+private fun LocalState.sameTodoOp(checked: LocalState, id: String) = pendingSeq[id] == checked.pendingSeq[id]
+
+/** [checked] のときから、このカテゴリへの操作が増えていない */
+private fun LocalState.sameCategoryOp(checked: LocalState, id: String) = pendingCategorySeq[id] == checked.pendingCategorySeq[id]
+
+/**
+ * 突き合わせの済んだ未送信の記録を消す。[checked] は突き合わせを始めたときの状態。
+ * 確かめている間に増えた操作は残す（同じ項目をもう一度変えた場合もあるので、項目名ではなく操作の番号で見分ける）
+ */
+fun LocalState.withoutChecked(checked: LocalState): LocalState {
+    val todoIds = checked.pending.keys.filter { sameTodoOp(checked, it) }.toSet()
+    val categoryIds = checked.pendingCategories.keys.filter { sameCategoryOp(checked, it) }.toSet()
+    return copy(
+        pending = pending - todoIds,
+        pendingSeq = pendingSeq - todoIds,
+        pendingCategories = pendingCategories - categoryIds,
+        pendingCategorySeq = pendingCategorySeq - categoryIds,
+    )
+}
+
+/**
+ * 未送信の操作をすべてサーバーの内容と突き合わせ、済んだ記録を消す（NotifyWorker から呼ぶ）。
+ * 戻り値は、失われた変更があったか。
+ * サーバーの読み取りを待つ間に次の操作があったものは、読んだ内容が古いので何もしない。次の操作で登録し直された作業が突き合わせる
+ */
+suspend fun reconcilePending(
+    current: suspend () -> LocalState,
+    update: suspend ((LocalState) -> LocalState) -> Unit,
+    readTodo: suspend (id: String) -> TodoItem?,
+    readCategory: suspend (id: String) -> Category?,
+): Boolean {
+    val snapshot = current()
+    var lost = false
+    for ((id, fields) in snapshot.pending) {
+        val server = readTodo(id)
+        update { s ->
+            if (!s.sameTodoOp(snapshot, id)) return@update s
+            val r = reconcile(fields, s.todos[id], server)
+            if (r.lost) lost = true
+            s.copy(todos = if (r.todo == null) s.todos - id else s.todos + (id to r.todo))
+        }
+    }
+    for ((id, fields) in snapshot.pendingCategories) {
+        val server = readCategory(id)
+        update { s ->
+            if (!s.sameCategoryOp(snapshot, id)) return@update s
+            val (next, categoryLost) = s.withReconciledCategory(id, fields, server)
+            if (categoryLost) lost = true
+            next
+        }
+    }
+    update { it.withoutChecked(snapshot) }
+    return lost
+}

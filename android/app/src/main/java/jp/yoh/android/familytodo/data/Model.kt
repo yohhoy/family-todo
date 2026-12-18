@@ -121,6 +121,12 @@ data class LocalState(
     val pending: Map<String, Set<String>> = emptyMap(),
     /** 未送信のカテゴリの追加・名前の変更・並べ替え。形は [pending] と同じ */
     val pendingCategories: Map<String, Set<String>> = emptyMap(),
+    /** 未送信の操作に付ける番号の、これまでの最大値。操作のたびに増やし、戻さない */
+    val opSeq: Long = 0,
+    /** [pending] の TODO ごとの、最後の操作の番号。突き合わせの途中に次の操作があったかを見分ける */
+    val pendingSeq: Map<String, Long> = emptyMap(),
+    /** [pendingCategories] のカテゴリごとの、最後の操作の番号 */
+    val pendingCategorySeq: Map<String, Long> = emptyMap(),
     val grace: Map<String, GraceMark> = emptyMap(),
     val settings: DeviceSettings = DeviceSettings(),
 ) {
