@@ -23,6 +23,13 @@
 
 Gradle には JDK が必要。`export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`。
 
+## テスト
+
+- 要件とテストの対応表、手動チェックリストは `docs/test-plan.md`。要件やテストを変えたら表も直す
+- 不具合を直したら回帰テストを足す（自動化できなければ手動チェックリストへ）
+- E2E は `scripts/e2e.sh`（Android エミュレータを起動しておく）。1件だけなら
+  `-Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android.familytodo.e2e.FamilyTodoE2ETest#<名前>`
+
 ## ローカルでの動作確認（本番の Firebase を使わない）
 
 1. `cd firebase && npm run emulators`（Firestore 8080、Auth 9099、プロジェクト `demo-family-todo`）

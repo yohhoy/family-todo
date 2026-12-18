@@ -72,3 +72,14 @@ npm run deploy          # ルールとインデックスを反映
 `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` と `PATH="$JAVA_HOME/bin:$PATH"` を先に設定する。
 
 `firestore.rules` は設計書14章のコードそのまま。設計書を変えたらこちらも合わせる。
+
+## E2E テスト（手元のエミュレータだけで動かす）
+
+```
+# Android Studio の Device Manager などで API 37 のエミュレータを起動しておく
+scripts/e2e.sh
+```
+
+Firebase エミュレータ（Firestore、Auth）と Worker（`npm run dev:emulator`）が動いていなければ起動し、
+`adb reverse` をしてから `connectedDebugAndroidTest` をエミュレータ向けの設定で実行する。テストのたびにエミュレータの中身を消す。
+どの要件をどのテストで確かめているかと、リリース前の手動チェックリストは `docs/test-plan.md`。
