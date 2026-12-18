@@ -15,6 +15,17 @@
 - 不具合を直したら、回帰テストを足す。自動化できなければ、`docs/test-plan.md` の手動チェックリストに足す
 - 要件やテストを変えたら、`docs/test-plan.md` の対応表も直す
 
+## 確かめ方
+
+`scripts/check.sh` で流し、要約だけを見る（XML やログを直接読むのは失敗したときだけ）。変えたものに応じて段階を選ぶ。
+
+| 変えたもの | 段階 |
+|---|---|
+| Android のロジック、Worker の入力チェックなど | `scripts/check.sh`（quick） |
+| 同期、Firestore への書き込みの形、ルール、Worker のエンドポイント | `scripts/check.sh full` |
+| 画面、ウィジェット、E2E が通る操作の流れ | `scripts/check.sh e2e` も |
+| コミットの前の大きな変更（リファクタなど） | `scripts/check.sh all` |
+
 ## どこに何があるか
 
 | 場所 | 中身 |

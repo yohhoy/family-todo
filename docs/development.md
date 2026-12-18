@@ -17,6 +17,17 @@
 
 ## テストの実行
 
+ふだんは `scripts/check.sh` でまとめて流す。結果はスイートごとの件数と失敗の中身だけを出し、詳しいログは `$TMPDIR/family-todo-check/` に残す。JDK と Android SDK の場所は、指定が無ければ既定値を使う。
+
+| 段階 | 中身 | 時間の目安 |
+|---|---|---|
+| `scripts/check.sh`（quick） | Android の単体テストと lint、Worker の型検査と単体テスト | 約10秒（ビルド済みのとき） |
+| `scripts/check.sh full` | quick に加えて、Worker の結合テストと Firestore ルールのテスト | 約1分 |
+| `scripts/check.sh e2e` | E2E | 約2分（エミュレータの起動を含む） |
+| `scripts/check.sh all` | full と e2e | 約2〜3分 |
+
+個別に動かすときのコマンドは次のとおり。
+
 | テスト | 実行 |
 |---|---|
 | Android 単体 | `cd android && ./gradlew testDebugUnitTest lintDebug` |
@@ -29,14 +40,12 @@
 
 ## E2E テスト
 
-1. Android エミュレータを起動する。Android Studio の Device Manager から起動するか、画面なしで起動する:
-   `$ANDROID_HOME/emulator/emulator -avd familytodo_api37 -no-window -no-audio -no-boot-anim -no-snapshot-save`
-2. `scripts/e2e.sh` を実行する
-
-`scripts/e2e.sh` は次の順に進める。
-1. Firebase エミュレータ（Firestore、Auth）と Worker（`npm run dev:emulator`）が動いていなければ起動する
-2. `adb reverse` をする
-3. `connectedDebugAndroidTest` をエミュレータ向けの設定で実行する
+`scripts/e2e.sh`（または `scripts/check.sh e2e`）を実行する。次の順に進める。
+1. Android 端末がつながっていなければ、エミュレータ `familytodo_api37` を画面なしで起動する（別の AVD は `FAMILY_TODO_AVD` で指定）
+2. Firebase エミュレータ（Firestore、Auth）と Worker（`npm run dev:emulator`）が動いていなければ起動する
+3. `adb reverse` をする
+4. `connectedDebugAndroidTest` をエミュレータ向けの設定で実行する
+5. 自分で起動したもの（エミュレータ、Worker、Firebase エミュレータ）を止める。もとから動いていたものは残す
 
 テストのたびに、アプリのデータとエミュレータの中身を消す。
 
