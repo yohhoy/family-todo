@@ -8,6 +8,7 @@ import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
 import com.google.firebase.messaging.FirebaseMessaging
 import java.time.LocalDate
+import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.LocalStore
@@ -85,10 +86,7 @@ class SyncEngine(
         val uid = auth().currentUser?.uid ?: return SyncResult.NotSignedIn
         val firestore = db()
         var state = store.current()
-        if (state.uid != uid) {
-            // 別のアカウントでサインインした: 端末内のデータを捨てる（設定は残す）
-            state = store.update { LocalState(uid = uid, settings = it.settings) }
-        }
+        if (state.uid != uid) state = store.update { it.forUser(uid) }
         val familyId = state.familyId ?: resolveFamilyId(uid)?.also { fid ->
             store.update { it.copy(familyId = fid, notMember = false) }
         } ?: return SyncResult.NoFamily
@@ -108,13 +106,11 @@ class SyncEngine(
         val changedAt = family.getTimestamp("changedAt")?.toDate()?.time
 
         val now = clock()
-        val needFull = forceFull || state.cursor == null || now - state.lastSyncAt > FULL_REFETCH_AFTER_MS
+        val cursor = state.cursor
+        val needFull = forceFull || cursor == null || state.needsFullFetch(now)
         if (!needFull && changedAt != null && changedAt == state.changedAt) {
             // 2. 変更なし。メンバーだけ反映し、日付の変わり目の処理（完了済みの非表示）は描画側で行う
-            store.update {
-                it.copy(memberUids = memberUids, memberNames = memberNames, lastSyncAt = now, notMember = false)
-                    .pruned(now)
-            }
+            store.update { it.unchanged(memberUids, memberNames, now) }
             ensureTopic(familyId)
             return SyncResult.Ok(changed = false)
         }
@@ -136,35 +132,12 @@ class SyncEngine(
             fetched = undone.todos() + doneToday.todos()
         } else {
             // 基準時刻「以上」で絞り、同じ時刻の取りこぼしを防ぐ（重複は ID で除かれる）
-            fetched = todosRef.whereGreaterThanOrEqualTo(Field.UPDATED_AT, state.cursor.toTimestamp())
+            fetched = todosRef.whereGreaterThanOrEqualTo(Field.UPDATED_AT, cursor.toTimestamp())
                 .get(Source.SERVER).await().todos()
         }
 
-        store.update { s ->
-            val todos = if (needFull) {
-                fetched.filter { !it.deleted }.associateBy { it.id }
-            } else {
-                val m = s.todos.toMutableMap()
-                for (t in fetched) if (t.deleted) m.remove(t.id) else m[t.id] = t
-                m
-            }
-            val cursor = maxOf(fetched.maxOfOrNull { it.updatedAt } ?: 0L, if (needFull) 0L else s.cursor ?: 0L)
-                .takeIf { it > 0 } ?: changedAt
-            // 表示中のカテゴリが消えたウィジェットは「すべて」に戻す（設計書5章）
-            val widgetTargets = s.settings.widgetTargets.mapValues { (_, target) ->
-                if (target is ViewTarget.OfCategory && target.categoryId !in categories) ViewTarget.All else target
-            }
-            s.copy(
-                notMember = false,
-                memberUids = memberUids,
-                memberNames = memberNames,
-                changedAt = changedAt,
-                cursor = cursor,
-                lastSyncAt = now,
-                todos = todos,
-                categories = categories,
-                settings = s.settings.copy(widgetTargets = widgetTargets),
-            ).pruned(now)
+        store.update {
+            it.merged(Fetched(memberUids, memberNames, changedAt, categories, fetched, full = needFull), now)
         }
         ensureTopic(familyId)
         return SyncResult.Ok(changed = true)
@@ -211,4 +184,53 @@ fun LocalState.pruned(now: Long): LocalState {
         !t.done || (t.doneAt ?: Long.MAX_VALUE) >= startOfToday || t.id in pending
     }
     return copy(todos = keep, grace = grace.filterValues { it.until > now })
+}
+
+/** 別のアカウントでサインインしたときは、端末内のデータを捨てる（端末の設定は残す） */
+fun LocalState.forUser(uid: String): LocalState = if (this.uid == uid) this else LocalState(uid = uid, settings = settings)
+
+/** 初回と、25日以上取得していない端末は全件を取り直す */
+fun LocalState.needsFullFetch(now: Long): Boolean =
+    cursor == null || now - lastSyncAt > SyncEngine.FULL_REFETCH_AFTER_MS
+
+/** 家族の changedAt が前回と同じとき: メンバーだけ反映する */
+fun LocalState.unchanged(memberUids: List<String>, memberNames: Map<String, String>, now: Long): LocalState =
+    copy(memberUids = memberUids, memberNames = memberNames, lastSyncAt = now, notMember = false).pruned(now)
+
+/** サーバーから読んだ内容。full なら todos は未完了と今日の完了の全件、そうでなければ基準時刻以降に更新された分 */
+data class Fetched(
+    val memberUids: List<String>,
+    val memberNames: Map<String, String>,
+    val changedAt: Long?,
+    val categories: Map<String, Category>,
+    val todos: List<TodoItem>,
+    val full: Boolean,
+)
+
+/** 読んだ内容を端末内に取り込む */
+fun LocalState.merged(f: Fetched, now: Long): LocalState {
+    val merged = if (f.full) {
+        f.todos.filter { !it.deleted }.associateBy { it.id }
+    } else {
+        val m = todos.toMutableMap()
+        for (t in f.todos) if (t.deleted) m.remove(t.id) else m[t.id] = t
+        m
+    }
+    val cursor = maxOf(f.todos.maxOfOrNull { it.updatedAt } ?: 0L, if (f.full) 0L else cursor ?: 0L)
+        .takeIf { it > 0 } ?: f.changedAt
+    // 表示中のカテゴリが消えたウィジェットは「すべて」に戻す（設計書5章）
+    val widgetTargets = settings.widgetTargets.mapValues { (_, target) ->
+        if (target is ViewTarget.OfCategory && target.categoryId !in f.categories) ViewTarget.All else target
+    }
+    return copy(
+        notMember = false,
+        memberUids = f.memberUids,
+        memberNames = f.memberNames,
+        changedAt = f.changedAt,
+        cursor = cursor,
+        lastSyncAt = now,
+        todos = merged,
+        categories = f.categories,
+        settings = settings.copy(widgetTargets = widgetTargets),
+    ).pruned(now)
 }
