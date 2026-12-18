@@ -23,6 +23,9 @@ import com.google.firebase.auth.FirebaseAuth
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.Limits
+import jp.yoh.android.familytodo.graph
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,10 +58,11 @@ class FamilyTodoE2ETest {
         Backend.reset()
     }
 
-    /** TODO の追加、完了（猶予期間）、編集、削除 */
+    /** TODO の追加、完了と重要（猶予期間、サーバーへの書き込み）、編集、削除 */
     @Test
     fun todoLifecycle() {
         val familyId = signInAndCreateFamily()
+        val uid = FirebaseAuth.getInstance().currentUser!!.uid
         addTodo("Buy milk")
         addTodo("Wash car")
         // 新しい TODO はグループの先頭に入る
@@ -69,6 +73,19 @@ class FamilyTodoE2ETest {
         compose.waitUntil(5_000) { exists(button(R.string.mark_undone, "Wash car")) }
         assertTrue(top("Wash car") < top("Buy milk"))
         compose.waitUntil(15_000) { top("Wash car") > top("Buy milk") }
+        // サーバーには、完了者と完了時刻が書かれている
+        Backend.await(what = "完了の書き込み") {
+            todoByTitle(familyId, "Wash car")?.takeIf { it["done"] == true && it["doneBy"] == uid && it["doneAt"] != null }
+        }
+
+        // 重要も、猶予期間のあいだはその場に残り、サーバーに書かれる
+        addTodo("Pay rent")
+        assertTrue(top("Pay rent") < top("Buy milk"))
+        compose.onNode(button(R.string.important_off, "Buy milk")).performClick()
+        compose.waitUntil(5_000) { exists(button(R.string.important_on, "Buy milk")) }
+        assertTrue(top("Pay rent") < top("Buy milk"))
+        compose.waitUntil(15_000) { top("Buy milk") < top("Pay rent") }
+        Backend.await(what = "重要の書き込み") { todoByTitle(familyId, "Buy milk")?.takeIf { it["important"] == true } }
 
         // 編集シートは閉じたときに保存する
         compose.onNode(row("Buy milk")).performClick()
@@ -180,6 +197,8 @@ class FamilyTodoE2ETest {
         compose.waitUntil(30_000) { exists(hasContentDescription(s(R.string.add))) && exists(hasText(s(R.string.target_mine))) }
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val familyId = Backend.get("users/$uid")!!["familyId"] as String
+        // 猶予期間は最長（10秒）にして、エミュレータが遅くても期間中に確かめ終わるようにする
+        runBlocking { context.graph.repo.setGraceSeconds(Limits.MAX_GRACE_SECONDS) }
         // 既定のカテゴリが読み込まれるまで待つ（カテゴリのタブが出る）
         val defaultName = Backend.list("families/$familyId/categories").values.first()["name"] as String
         compose.waitUntil(15_000) { exists(hasText(defaultName)) }
@@ -206,8 +225,8 @@ class FamilyTodoE2ETest {
         repeat(3) {
             if (!exists(hasText(s(R.string.delete)))) return
             device.pressBack()
-            compose.waitForIdle()
-            Thread.sleep(500)
+            // キーボードだけが閉じたなら、シートは残る。閉じたかどうかを短く待って確かめる
+            runCatching { compose.waitUntil(1_000) { !exists(hasText(s(R.string.delete))) } }
         }
         compose.waitUntil(5_000) { !exists(hasText(s(R.string.delete))) }
     }
