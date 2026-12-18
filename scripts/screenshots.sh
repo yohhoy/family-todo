@@ -4,10 +4,15 @@
 #
 #   scripts/screenshots.sh              # ~/Downloads/family-todo-screenshots-<日時>/ に出す
 #   scripts/screenshots.sh <出力先>
+#   scripts/screenshots.sh --wait [出力先]  # 別のテストがエミュレータを使っていたら、空くまで待つ
 #
 # ホーム画面のウィジェットは、配置を自動化できないので撮らない（docs/test-plan.md の手動チェックリスト）。
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
+
+WAIT=""
+if [ "${1:-}" = --wait ]; then WAIT=--wait; shift; fi
+with_test_lock "$WAIT" "$0" "$@"
 
 OUT="${1:-$HOME/Downloads/family-todo-screenshots-$(date +%Y%m%d-%H%M)}"
 PULLED="$ROOT/android/app/build/outputs/connected_android_test_additional_output"

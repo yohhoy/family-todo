@@ -2,6 +2,7 @@
 #   - JDK と Android SDK の場所の既定値（Android Studio 同梱の JDK、~/Library/Android/sdk）
 #   - JUnit の結果（XML）の要約
 #   - Android エミュレータの起動と停止
+#   - エミュレータを使うスクリプトを、同時に1つだけ動かすロック
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
@@ -11,6 +12,14 @@ ADB="$ANDROID_HOME/platform-tools/adb"
 AVD="${FAMILY_TODO_AVD:-familytodo_api37}"
 LOG_DIR="${TMPDIR:-/tmp}/family-todo-check"
 mkdir -p "$LOG_DIR"
+
+# エミュレータを使うスクリプトの先頭で呼ぶ: with_test_lock <--wait か空> "$0" <引数...>
+# ロックを取ってスクリプト自身を動かし直す。すでにロックの中なら何もしない（scripts/test_lock.py）
+with_test_lock() {
+  [ -z "${FAMILY_TODO_TEST_LOCK:-}" ] || return 0
+  local wait=$1; shift
+  exec python3 "$ROOT/scripts/test_lock.py" $wait -- "$@"
+}
 
 listening() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
 

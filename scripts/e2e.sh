@@ -6,12 +6,18 @@
 #   scripts/e2e.sh -Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android.familytodo.e2e.FamilyTodoE2ETest#todoLifecycle
 #                                  # 1件だけ（gradle に渡す追加の引数）
 #
+# - 別のテストがエミュレータを使っていれば 75 で終わる。先頭の引数に --wait を付けると、空くまで待つ
+# - テストが20分で終わらなければ失敗にする（$FAMILY_TODO_E2E_TIMEOUT で変えられる）
 # - Android 端末がつながっていなければ、エミュレータ（$FAMILY_TODO_AVD、既定 familytodo_api37）を画面なしで起動し、
 #   終わったら止める。すでに起動していたものはそのまま残す
 # - すでに `npm run emulators`（firebase/）や `npm run dev:emulator`（worker/）を動かしていれば、それを使う
 # - 注意: テストのたびにエミュレータの Firestore と Auth の中身を消す
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
+
+WAIT=""
+if [ "${1:-}" = --wait ]; then WAIT=--wait; shift; fi
+with_test_lock "$WAIT" "$0" "$@"
 
 # Firestore エミュレータが動いていなければ、emulators:exec の中でこのスクリプトをもう一度動かす（終われば止まる）。
 # エミュレータを起動したことは FAMILY_TODO_BOOTED_AVD で中の実行に伝わり、そちらが止める
@@ -44,7 +50,13 @@ fi
 for port in 8080 9099 8787; do "$ADB" reverse "tcp:$port" "tcp:$port" >/dev/null; done
 
 cd "$ROOT/android"
-./gradlew connectedDebugAndroidTest \
+LIMIT="${FAMILY_TODO_E2E_TIMEOUT:-20m}"
+status=0
+timeout --foreground "$LIMIT" ./gradlew connectedDebugAndroidTest \
   -Pfamilytodo.useFirebaseEmulators=true \
   -Pfamilytodo.workerBaseUrl=http://127.0.0.1:8787 \
-  "$@"
+  "$@" || status=$?
+if [ $status -eq 124 ]; then
+  echo "Error: E2E が $LIMIT で終わらないので止めました。端末の状態、$LOG_DIR/e2e-worker.log、Mac のスリープ（pmset -g log）を調べる" >&2
+fi
+exit $status

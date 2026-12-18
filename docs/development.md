@@ -26,6 +26,13 @@
 | `scripts/check.sh e2e` | E2E | 約10分 |
 | `scripts/check.sh all` | full と e2e | 約11分 |
 
+`full`、`e2e`、`all`、`scripts/e2e.sh`、`scripts/screenshots.sh` は、エミュレータを取り合わないよう、この PC で同時に1つしか動かない（worktree が違っても同じ）。
+- 使用中なら、使っている処理を表示して終わる（終了コード 75）。最初の引数か段階のあとに `--wait` を付けると、空くまで待つ
+- 実行中は Mac の自動スリープを防ぐ。ふたを閉じたときのスリープは防げない
+- E2E は20分で終わらなければ失敗にする。`FAMILY_TODO_E2E_TIMEOUT=40m` のように変えられる
+
+下のコマンドを直接使うときはロックがかからない。エミュレータを使うものは `scripts/test_lock.py --wait -- <コマンド>` で包む。
+
 個別に動かすときのコマンドは次のとおり。
 
 | テスト | 実行 |

@@ -5,12 +5,23 @@
 #   scripts/check.sh full       # quick に加えて、Worker の結合テストと Firestore ルールのテスト（Firebase エミュレータ）
 #   scripts/check.sh e2e        # E2E（scripts/e2e.sh。エミュレータが無ければ起動し、終われば止める）
 #   scripts/check.sh all        # full と e2e
+#   scripts/check.sh all --wait # 別のセッションがエミュレータを使っていたら、空くまで待つ（付けなければ 75 で終わる）
 #
 # どの段階を流すかの目安は CLAUDE.md の「確かめ方」。
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 
-LEVEL="${1:-quick}"
+WAIT=""
+LEVEL=""
+for arg in "$@"; do
+  case "$arg" in
+    --wait) WAIT=--wait ;;
+    *) LEVEL="$arg" ;;
+  esac
+done
+LEVEL="${LEVEL:-quick}"
+# quick はエミュレータを使わないので、ほかのテストと同時に流せる
+case "$LEVEL" in full|e2e|all) with_test_lock "$WAIT" "$0" "$LEVEL" ;; esac
 FAILED=()
 
 # run <名前> <コマンド...>: ログに出力し、失敗したら FAILED に積む
@@ -78,7 +89,7 @@ case "$LEVEL" in
   full) android_unit; worker_unit; worker_emulator; firebase_rules ;;
   e2e) e2e ;;
   all) android_unit; worker_unit; worker_emulator; firebase_rules; e2e ;;
-  *) echo "使い方: scripts/check.sh [quick|full|e2e|all]" >&2; exit 2 ;;
+  *) echo "使い方: scripts/check.sh [quick|full|e2e|all] [--wait]" >&2; exit 2 ;;
 esac
 
 if [ ${#FAILED[@]} -eq 0 ]; then
