@@ -117,6 +117,8 @@ export class Firestore {
     /** 既定は本番。テストではエミュレータ（http://127.0.0.1:8080/v1）を渡す */
     private readonly baseUrl = "https://firestore.googleapis.com/v1",
     private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+    /** やり直しの前の待ち。テストでは待たずに済むものに差し替える */
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   ) {
     this.root = `projects/${projectId}/databases/(default)/documents`;
   }
@@ -278,7 +280,9 @@ export class Firestore {
 
   /**
    * 読み書きトランザクション。fn は読み取りに transaction を渡し、書き込みと結果を返す。
-   * 競合（ABORTED）なら最初からやり直す。fn が投げた例外はロールバックして投げ直す。
+   * 競合（ABORTED）なら、少し待って最初からやり直す。ぶつかった相手と同時にやり直してまたぶつからないよう、
+   * 待ち時間は毎回ばらつかせ、上限をだんだん延ばす（200、400、800、1600ミリ秒）。
+   * fn が投げた例外はロールバックして投げ直す。
    */
   async runTransaction<T>(fn: (tx: string) => Promise<{ writes: Write[]; result: T }>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
@@ -294,7 +298,10 @@ export class Firestore {
           await this.rollback(tx).catch(() => undefined);
         }
         const retryable = e instanceof FirestoreError && e.status === "ABORTED";
-        if (retryable && attempt < 4) continue;
+        if (retryable && attempt < 4) {
+          await this.sleep(Math.random() * 200 * 2 ** attempt);
+          continue;
+        }
         throw e;
       }
     }

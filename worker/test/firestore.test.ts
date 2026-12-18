@@ -43,6 +43,7 @@ describe("runTransaction", () => {
   /** commit の結果を順に返す Firestore の代わり。呼ばれた操作とトランザクションを記録する */
   function fake(commits: (string | null)[]) {
     const calls: string[] = [];
+    const waits: number[] = [];
     let begun = 0;
     const fetcher = (async (url: string, init: RequestInit) => {
       const method = url.slice(url.lastIndexOf(":") + 1);
@@ -55,7 +56,10 @@ describe("runTransaction", () => {
       const status = method === "commit" ? commits.shift() : null;
       return status ? Response.json({ error: { status } }, { status: 409 }) : Response.json({});
     }) as unknown as typeof fetch;
-    return { calls, fs: new Firestore("p", async () => "t", "http://firestore.test/v1", fetcher) };
+    const sleep = async (ms: number) => {
+      waits.push(ms);
+    };
+    return { calls, waits, fs: new Firestore("p", async () => "t", "http://firestore.test/v1", fetcher, sleep) };
   }
 
   it("starts over from the reads when it was aborted", async () => {
@@ -74,6 +78,18 @@ describe("runTransaction", () => {
     const { calls, fs } = fake(Array<string>(10).fill("ABORTED"));
     await expect(fs.runTransaction(async () => ({ writes: [], result: null }))).rejects.toThrow("ABORTED");
     expect(calls.filter((c) => c.startsWith("commit"))).toHaveLength(5);
+  });
+
+  it("waits a different time before each retry, so that two callers do not collide again", async () => {
+    const run = async () => {
+      const { waits, fs } = fake(Array<string>(10).fill("ABORTED"));
+      await fs.runTransaction(async () => ({ writes: [], result: null })).catch(() => undefined);
+      return waits;
+    };
+    const [a, b] = [await run(), await run()];
+    expect(a).toHaveLength(4); // 最後の失敗のあとは待たない
+    a.forEach((ms, i) => expect(ms).toBeLessThan(200 * 2 ** i));
+    expect(a).not.toEqual(b);
   });
 
   it("does not retry other failures, and rolls back", async () => {

@@ -142,7 +142,8 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect((await call("/join", "bob", { code: code2, nickname: "パパ" })).body).toEqual({ error: "already_member" });
   });
 
-  it("lets only one of two people use the same code at the same time", async () => {
+  // エミュレータは競合したトランザクションを約2秒待たせてから打ち切るので、時間に余裕を持たせる
+  it("lets only one of two people use the same code at the same time", { timeout: 60_000 }, async () => {
     const familyId = await createFamily();
     const code = await invite();
     const results = await Promise.all([
@@ -276,7 +277,7 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect((await fs.get(todo))?.data.categoryId).toBe("z");
   });
 
-  // エミュレータは競合したトランザクションを待たせることがあるので、時間に余裕を持たせる
+  // 時間の余裕は、同時に参加するテストと同じ理由
   it("lets only one of two categories be deleted into each other", { timeout: 60_000 }, async () => {
     const familyId = await createFamily();
     const cats = `families/${familyId}/categories`;
