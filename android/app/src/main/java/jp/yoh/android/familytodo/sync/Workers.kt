@@ -10,7 +10,6 @@ import androidx.work.WorkerParameters
 import com.google.firebase.firestore.Source
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.ApiException
-import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.Refs
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.isOffline
@@ -77,25 +76,13 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 if (e.isPermissionDenied) return Result.success() // 家族から外された
                 return if (e.isOffline) Result.retry() else Result.failure()
             }
-            val local = store.current().todos[id]
             store.update { s ->
-                if (server == null || server.deleted) {
-                    // 削除された TODO への操作は失われた（自分で削除したなら問題ない）
-                    if (local != null && Field.DELETED !in fields) lost = true
-                    s.copy(todos = s.todos - id)
-                } else {
-                    if (Field.DELETED in fields) {
-                        lost = true // 削除が拒否された
-                    } else if (local != null && fields.any { !sameField(it, local, server) }) {
-                        // 2人が同じ TODO を完了した場合は、失われた変更がないので何も表示しない
-                        val bothDone = Field.DONE in fields && local.done && server.done
-                        if (!(bothDone && fields.all { it == Field.DONE || sameField(it, local, server) })) lost = true
-                    }
-                    s.copy(todos = s.todos + (id to server))
-                }
+                val r = reconcile(fields, s.todos[id], server)
+                if (r.lost) lost = true
+                s.copy(todos = if (r.todo == null) s.todos - id else s.todos + (id to r.todo))
             }
         }
-        store.update { s -> s.copy(pending = s.pending.filter { (id, f) -> snapshot[id] != f }) }
+        store.update { it.withoutChecked(snapshot) }
         Widgets.updateAll(applicationContext)
         if (lost) {
             Handler(Looper.getMainLooper()).post {
@@ -113,18 +100,6 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 else -> Result.failure()
             }
         }
-    }
-
-    private fun sameField(field: String, a: TodoItem, b: TodoItem): Boolean = when (field) {
-        Field.TITLE -> a.title == b.title
-        Field.NOTE -> a.note == b.note
-        Field.CATEGORY_ID -> a.categoryId == b.categoryId
-        Field.DONE -> a.done == b.done && a.doneBy == b.doneBy
-        Field.ASSIGNEE -> a.assigneeUid == b.assigneeUid
-        Field.DUE_DATE -> a.dueDate == b.dueDate
-        Field.IMPORTANT -> a.important == b.important
-        Field.ORDER -> a.order == b.order
-        else -> true
     }
 }
 
