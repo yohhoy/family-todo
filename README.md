@@ -7,12 +7,14 @@
 | `android/` | Android アプリ本体とウィジェット。Android Studio ではこのフォルダを開く |
 | `worker/` | Cloudflare Worker `family-todo-workers`（`package.json` と `wrangler.jsonc`） |
 | `firebase/` | Firestore のセキュリティルールとインデックス（Firebase CLI で反映） |
-| `docs/` | 設計書と手順書の写し |
+| `docs/` | 設計書と手順書の写し、開発の手順（`development.md`）、テスト計画（`test-plan.md`） |
 
 設計と手順の原本は Claude Docs にあり、`docs/` はその写し（どちらも 2026-12-18 時点）。
 
 - [設計書](https://claude.ai/artifact/Qa5NZxnHKa7D56dkojwyG7) → `docs/design.md`
 - [サーバー側セットアップ手順書](https://claude.ai/artifact/XLoNME4hM9t3gmEaCfefhQ) → `docs/server-setup.md`
+
+必要な環境（JDK、Android SDK）、テストの実行、E2E、ローカルでの動作確認は [`docs/development.md`](docs/development.md) にまとめてある。
 
 ## コミットしないもの
 
@@ -68,18 +70,10 @@ npx firebase use --add  # プロジェクトを選び、別名は default
 npm run deploy          # ルールとインデックスを反映
 ```
 
-エミュレータには Java が要る。Android Studio 同梱の JDK を使う場合は
-`export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` と `PATH="$JAVA_HOME/bin:$PATH"` を先に設定する。
+エミュレータには Java が要る（`docs/development.md`）。
 
 `firestore.rules` は設計書14章のコードそのまま。設計書を変えたらこちらも合わせる。
 
-## E2E テスト（手元のエミュレータだけで動かす）
+## E2E テスト
 
-```
-# Android Studio の Device Manager などで API 37 のエミュレータを起動しておく
-scripts/e2e.sh
-```
-
-Firebase エミュレータ（Firestore、Auth）と Worker（`npm run dev:emulator`）が動いていなければ起動し、
-`adb reverse` をしてから `connectedDebugAndroidTest` をエミュレータ向けの設定で実行する。テストのたびにエミュレータの中身を消す。
-どの要件をどのテストで確かめているかと、リリース前の手動チェックリストは `docs/test-plan.md`。
+`scripts/e2e.sh` で、手元の Firebase エミュレータと Worker を相手に動かす。手順は `docs/development.md`。
