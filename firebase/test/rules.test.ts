@@ -11,9 +11,12 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   Timestamp,
+  collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
+  getDocs,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -103,6 +106,25 @@ describe("families", () => {
     await assertFails(updateDoc(doc(as("eve"), `families/${F}`), { changedAt: serverTimestamp() }));
   });
 
+  it("apps can neither create nor delete a family (only Workers create, 設計書12章)", async () => {
+    // 家族の作成は許可したアカウントだけ。アプリから直接作れると許可制が意味を失う
+    const family = { memberUids: ["eve"], memberNames: { eve: "イブ" }, changedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(as("eve"), "families/new"), family));
+    await assertFails(deleteDoc(doc(as("alice"), `families/${F}`)));
+  });
+
+  it("outsiders cannot read the family's todos or categories", async () => {
+    for (const db of [as("eve"), env.unauthenticatedContext().firestore()]) {
+      await assertFails(getDoc(doc(db, `families/${F}/todos/t1`)));
+      await assertFails(getDocs(collection(db, `families/${F}/todos`)));
+      await assertFails(getDoc(doc(db, `families/${F}/categories/c1`)));
+      await assertFails(getDocs(collection(db, `families/${F}/categories`)));
+    }
+    // メンバーは読める（上の拒否がルール以外の理由で起きていないことの確認）
+    await assertSucceeds(getDocs(collection(as("bob"), `families/${F}/todos`)));
+    await assertSucceeds(getDocs(collection(as("bob"), `families/${F}/categories`)));
+  });
+
   it("users docs are readable only by the owner and never writable", async () => {
     await assertSucceeds(getDoc(doc(as("alice"), "users/alice")));
     await assertFails(getDoc(doc(as("bob"), "users/alice")));
@@ -169,6 +191,10 @@ describe("todos", () => {
     await assertFails(updateDoc(ref, { deleted: false, deletedAt: deleteField(), updatedAt: serverTimestamp() }));
   });
 
+  it("apps never delete a todo for real (physical deletion is Workers' job)", async () => {
+    await assertFails(deleteDoc(doc(as("alice"), `families/${F}/todos/t1`)));
+  });
+
   it("keeps an assignee who left the family when editing other fields", async () => {
     await env.withSecurityRulesDisabled((ctx) =>
       updateDoc(doc(ctx.firestore(), `families/${F}/todos/t1`), { assigneeUid: "former" }),
@@ -193,7 +219,6 @@ describe("categories", () => {
     await assertFails(setDoc(doc(db, `families/${F}/categories/c3`), cat("alice", { name: "あ".repeat(31) })));
     await assertFails(setDoc(doc(db, `families/${F}/categories/c3`), cat("bob")));
     await assertFails(setDoc(doc(as("eve"), `families/${F}/categories/c3`), cat("eve")));
-    const { deleteDoc } = await import("firebase/firestore");
     await assertFails(deleteDoc(doc(db, `families/${F}/categories/c2`)));
   });
 });
