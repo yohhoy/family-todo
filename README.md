@@ -7,12 +7,12 @@
 | `android/` | Android アプリ本体とウィジェット。Android Studio ではこのフォルダを開く |
 | `worker/` | Cloudflare Worker `family-todo-workers`（`package.json` と `wrangler.jsonc`） |
 | `firebase/` | Firestore のセキュリティルールとインデックス（Firebase CLI で反映） |
-| `docs/` | 設計書と手順書の写し、開発の手順（`development.md`）、テスト計画（`test-plan.md`） |
+| `docs/` | 設計書と手順書、開発の手順（`development.md`）、テスト計画（`test-plan.md`） |
 
-設計と手順の原本は Claude Docs にあり、`docs/` はその写し（どちらも 2026-12-18 時点）。
+設計と手順は、このリポジトリの Markdown を原本とする。
 
-- [設計書](https://claude.ai/artifact/Qa5NZxnHKa7D56dkojwyG7) → `docs/design.md`
-- [サーバー側セットアップ手順書](https://claude.ai/artifact/XLoNME4hM9t3gmEaCfefhQ) → `docs/server-setup.md`
+- [設計書](docs/design.md)
+- [サーバー側セットアップ手順書](docs/server-setup.md)
 
 必要な環境（JDK、Android SDK）、テストの実行、E2E、ローカルでの動作確認は [`docs/development.md`](docs/development.md) にまとめてある。
 

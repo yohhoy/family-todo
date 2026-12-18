@@ -8,7 +8,7 @@ Dec 16, 2026 · @yohjp
 
 設計書に書かれていない値や構成は、この手順書で決めた。設計に関わるものは設計書にも載せている。Workers のコード（各エンドポイントの中身）とアプリの実装はこの手順書の範囲外で、ここでは動かすための土台と設定値を用意する。
 
-設定ファイルと Workers のコードは、1つの Git リポジトリにまとめてある。`android/` はアプリとウィジェット、`worker/` は Worker `family-todo-workers`、`firebase/` は Firestore のルールとインデックス、`docs/` は設計書とこの手順書の写し。`google-services.json`、署名鍵、サービスアカウントの鍵はリポジトリに入れない（`.gitignore` で除外済み）。
+設定ファイルと Workers のコードは、1つの Git リポジトリにまとめてある。`android/` はアプリとウィジェット、`worker/` は Worker `family-todo-workers`、`firebase/` は Firestore のルールとインデックス、`docs/` は設計書とこの手順書。`google-services.json`、署名鍵、サービスアカウントの鍵はリポジトリに入れない（`.gitignore` で除外済み）。
 
 ### 用意するもの
 

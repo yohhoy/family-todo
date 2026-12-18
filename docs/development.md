@@ -82,11 +82,3 @@ scripts/e2e.sh -Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android
 エミュレータの中身は次で消せる。
 - Firestore: `curl -X DELETE "http://127.0.0.1:8080/emulator/v1/projects/demo-family-todo/databases/(default)/documents"`
 - Auth: `curl -X DELETE "http://127.0.0.1:9099/emulator/v1/projects/demo-family-todo/accounts"`
-
-## 設計書と手順書の写しを更新する
-
-原本は Claude Docs にあり、`docs/design.md` と `docs/server-setup.md` はその写し。原本を直したら、次の手順で写しも合わせる。
-
-1. 原本のタブを Markdown で書き出す（Doc の Export、または Claude に依頼する）
-2. 写しのファイルを置き換える
-3. `git diff` で、直した箇所だけが変わったことを確かめる

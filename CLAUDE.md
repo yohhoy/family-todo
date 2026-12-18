@@ -4,7 +4,7 @@
 
 ## 正とする資料
 
-- 仕様は `docs/design.md`（設計書）、サーバー側の手順は `docs/server-setup.md`。どちらも Claude Doc の写し。原本を直したら写しも更新する（手順は `docs/development.md`）
+- 仕様は `docs/design.md`（設計書）、サーバー側の手順は `docs/server-setup.md`。どちらもこのリポジトリの Markdown が原本で、直接直す（以前の原本だった Claude Doc は参照しない）
 - 設計書と違う実装にするときは、先に設計書の変更をユーザーに相談する。コード中のコメントは「設計書N章」の形で根拠を示している
 
 ## 守ること
