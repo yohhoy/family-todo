@@ -12,7 +12,9 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
-ADB="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
+export PATH="$JAVA_HOME/bin:$PATH"  # Firebase エミュレータも Java を使う
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+ADB="$ANDROID_HOME/platform-tools/adb"
 
 listening() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
 
