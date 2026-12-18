@@ -59,22 +59,53 @@ object Backend {
 
     /**
      * 家族の一員としてアプリと同じ形で TODO を追加する（セキュリティルールを通る）。
-     * TODO の作成と家族の changedAt の更新を1回で書く
+     * TODO の作成と家族の changedAt の更新を1回で書く。done なら完了者は user、完了時刻はサーバー時刻
      */
-    fun addTodoAs(user: User, familyId: String, categoryId: String, todoId: String, title: String) {
-        val family = "$DOCS/families/$familyId"
-        val serverTime = { field: String -> JSONObject().put("fieldPath", field).put("setToServerValue", "REQUEST_TIME") }
+    fun addTodoAs(
+        user: User,
+        familyId: String,
+        categoryId: String,
+        todoId: String,
+        title: String,
+        important: Boolean = false,
+        dueDate: String? = null,
+        assigneeUid: String? = null,
+        done: Boolean = false,
+        order: Double = -100.0,
+    ) {
         val todo = JSONObject()
             .put("categoryId", str(categoryId)).put("title", str(title))
-            .put("done", JSONObject().put("booleanValue", false))
-            .put("important", JSONObject().put("booleanValue", false))
-            .put("order", JSONObject().put("doubleValue", -100.0))
+            .put("done", bool(done))
+            .put("important", bool(important))
+            .put("order", JSONObject().put("doubleValue", order))
             .put("createdBy", str(user.uid))
+        dueDate?.let { todo.put("dueDate", str(it)) }
+        assigneeUid?.let { todo.put("assigneeUid", str(it)) }
+        if (done) todo.put("doneBy", str(user.uid))
+        val transforms = JSONArray().put(serverTime("createdAt")).put(serverTime("updatedAt"))
+        if (done) transforms.put(serverTime("doneAt"))
+        commitWithChangedAt(user, familyId, "todos/$todoId", todo, transforms)
+    }
+
+    /** 家族の一員としてカテゴリを追加する（セキュリティルールを通る） */
+    fun addCategoryAs(user: User, familyId: String, categoryId: String, name: String, order: Double) {
+        val category = JSONObject()
+            .put("name", str(name))
+            .put("order", JSONObject().put("doubleValue", order))
+            .put("deleting", bool(false))
+            .put("createdBy", str(user.uid))
+        val transforms = JSONArray().put(serverTime("createdAt")).put(serverTime("updatedAt"))
+        commitWithChangedAt(user, familyId, "categories/$categoryId", category, transforms)
+    }
+
+    /** 家族の下に新しいドキュメントを作り、同じ書き込みで家族の changedAt も進める */
+    private fun commitWithChangedAt(user: User, familyId: String, path: String, fields: JSONObject, transforms: JSONArray) {
+        val family = "$DOCS/families/$familyId"
         val writes = JSONArray()
             .put(
                 JSONObject()
-                    .put("update", JSONObject().put("name", "$family/todos/$todoId").put("fields", todo))
-                    .put("updateTransforms", JSONArray().put(serverTime("createdAt")).put(serverTime("updatedAt")))
+                    .put("update", JSONObject().put("name", "$family/$path").put("fields", fields))
+                    .put("updateTransforms", transforms)
                     .put("currentDocument", JSONObject().put("exists", false)),
             )
             .put(
@@ -85,6 +116,8 @@ object Backend {
             )
         request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", writes), "Bearer ${user.idToken}")
     }
+
+    private fun serverTime(field: String) = JSONObject().put("fieldPath", field).put("setToServerValue", "REQUEST_TIME")
 
     /** 条件が成り立つまで待つ（サーバー側の反映待ち） */
     fun <T : Any> await(timeoutMs: Long = 15_000, what: String, probe: () -> T?): T {
@@ -97,6 +130,8 @@ object Backend {
     }
 
     private fun str(v: String) = JSONObject().put("stringValue", v)
+
+    private fun bool(v: Boolean) = JSONObject().put("booleanValue", v)
 
     private fun fields(doc: JSONObject): Map<String, Any?> {
         val f = doc.optJSONObject("fields") ?: return emptyMap()

@@ -57,6 +57,15 @@ scripts/e2e.sh -Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android
 
 結果は `android/app/build/outputs/androidTest-results/connected/debug/` に出る。
 
+## スクリーンショット
+
+`scripts/screenshots.sh [出力先]` で、主な画面を15枚撮る。出力先を省くと `~/Downloads/family-todo-screenshots-<日時>/`。所要時間は約1分。
+
+- E2E と同じく、手元のエミュレータにデモ用の家族と TODO を入れてから撮る。中身は `ScreenshotTour`（`android/app/src/androidTest/.../screenshots/`）
+- 撮るのは、ログイン、家族の作成、一覧（すべて・自分の担当・カテゴリ、完了直後と猶予期間の後、ダークモード）、並べ方、追加と編集のシート、履歴、設定、カテゴリの削除
+- ホーム画面のウィジェットは、配置を自動化できないので撮らない
+- ふだんの E2E では、ScreenshotTour は skipped になる
+
 ## ローカルでの動作確認（本番の Firebase を使わない）
 
 1. `cd firebase && npm run emulators`。Firestore は 8080、Auth は 9099、プロジェクトは `demo-family-todo`

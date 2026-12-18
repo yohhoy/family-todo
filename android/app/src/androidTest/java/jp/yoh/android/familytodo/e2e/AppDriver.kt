@@ -1,0 +1,153 @@
+package jp.yoh.android.familytodo.e2e
+
+import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.auth.FirebaseAuth
+import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.Limits
+import jp.yoh.android.familytodo.graph
+import kotlinx.coroutines.runBlocking
+
+/**
+ * E2E とスクリーンショットで共有する、アプリの画面操作。
+ * 画面の文言はリソースから取り、文言を変えてもテストが壊れないようにする。
+ */
+class AppDriver(private val compose: ComposeTestRule) {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val context = instrumentation.targetContext
+    val device: UiDevice = UiDevice.getInstance(instrumentation)
+
+    fun s(@StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
+
+    // ----- 画面の操作 -----
+
+    /**
+     * エミュレータ用のアカウントでサインインし、家族を作って一覧画面まで進む。家族 ID を返す。
+     * onLogin と onSetup は、ログイン画面と家族の作成画面が出たときに呼ぶ（スクリーンショット用）
+     */
+    fun signInAndCreateFamily(nickname: String = "ママ", onLogin: () -> Unit = {}, onSetup: () -> Unit = {}): String {
+        compose.waitUntil(15_000) { exists(hasText(EMULATOR_SIGN_IN)) }
+        onLogin()
+        compose.onNodeWithText(EMULATOR_SIGN_IN).performClick()
+        compose.waitUntil(15_000) { exists(hasText(s(R.string.setup_create))) }
+        compose.onNode(hasText(s(R.string.setup_nickname)) and hasSetTextAction()).performTextReplacement(nickname)
+        onSetup()
+        compose.onNodeWithText(s(R.string.setup_create)).performClick()
+        compose.waitUntil(30_000) { exists(hasContentDescription(s(R.string.add))) && exists(hasText(s(R.string.target_mine))) }
+        val familyId = Backend.get("users/${uid()}")!!["familyId"] as String
+        // 猶予期間は最長（10秒）にして、エミュレータが遅くても期間中に確かめ終わるようにする
+        runBlocking { context.graph.repo.setGraceSeconds(Limits.MAX_GRACE_SECONDS) }
+        // 既定のカテゴリが読み込まれるまで待つ（カテゴリのタブが出る）
+        compose.waitUntil(15_000) { exists(hasText(defaultCategoryName(familyId))) }
+        return familyId
+    }
+
+    fun uid(): String = FirebaseAuth.getInstance().currentUser!!.uid
+
+    /** アプリでサインインしている人として Worker や Firestore を直接呼ぶための、IDトークン付きの利用者 */
+    fun appUser(): Backend.User {
+        val user = FirebaseAuth.getInstance().currentUser!!
+        return Backend.User(user.uid, Tasks.await(user.getIdToken(false)).token!!)
+    }
+
+    fun defaultCategoryName(familyId: String): String =
+        Backend.list("families/$familyId/categories").values.first()["name"] as String
+
+    fun addTodo(title: String) {
+        compose.onNodeWithContentDescription(s(R.string.add)).performClick()
+        compose.waitUntil(5_000) { exists(hasText(s(R.string.title_hint)) and hasSetTextAction()) }
+        compose.onNode(hasText(s(R.string.title_hint)) and hasSetTextAction()).performTextInput(title)
+        compose.onNodeWithText(s(R.string.add)).performClick()
+        compose.waitUntil(5_000) { exists(row(title)) }
+    }
+
+    fun refresh(untilShown: String) {
+        compose.waitUntil(5_000) { exists(hasContentDescription(s(R.string.refresh))) }
+        compose.onNodeWithContentDescription(s(R.string.refresh)).performClick()
+        compose.waitUntil(30_000) { exists(row(untilShown)) }
+    }
+
+    fun openMenuItem(@StringRes item: Int) {
+        compose.onNodeWithContentDescription(s(R.string.more)).performClick()
+        compose.waitUntil(5_000) { exists(hasText(s(item))) }
+        compose.onNodeWithText(s(item)).performClick()
+    }
+
+    fun openSettings() {
+        openMenuItem(R.string.settings)
+        compose.waitUntil(5_000) { exists(hasText(s(R.string.category_add))) }
+    }
+
+    /** 編集シートを戻るで閉じる（キーボードが出ていれば、1回目はキーボードが閉じる） */
+    fun closeSheet() {
+        repeat(3) {
+            if (!exists(hasText(s(R.string.delete)))) return
+            device.pressBack()
+            // キーボードだけが閉じたなら、シートは残る。閉じたかどうかを短く待って確かめる
+            runCatching { compose.waitUntil(1_000) { !exists(hasText(s(R.string.delete))) } }
+        }
+        compose.waitUntil(5_000) { !exists(hasText(s(R.string.delete))) }
+    }
+
+    // ----- 画面の要素 -----
+
+    /** 一覧の行（行全体がクリックでき、タイトルとカテゴリ名を含む） */
+    fun row(title: String) = hasText(title) and hasClickAction() and not(hasSetTextAction())
+
+    /** 一覧の上部のタブ（行のカテゴリ名と区別する） */
+    fun tab(name: String) = hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    /** 設定画面のカテゴリの行は1つのノードにまとまっていないので、名前と同じ高さにある削除ボタンを選ぶ */
+    fun categoryDeleteButton(name: String): SemanticsNodeInteraction {
+        compose.waitUntil(5_000) { exists(hasText(name)) }
+        val center = compose.onNode(hasText(name)).fetchSemanticsNode().boundsInRoot.center.y
+        val node = compose.onAllNodes(hasContentDescription(s(R.string.delete))).fetchSemanticsNodes()
+            .first { center in it.boundsInRoot.top..it.boundsInRoot.bottom }
+        return compose.onNode(SemanticsMatcher("削除ボタン #${node.id}") { it.id == node.id })
+    }
+
+    /** 行の中のボタン（完了・重要） */
+    fun button(@StringRes description: Int, title: String) =
+        hasContentDescription(s(description)) and hasAnyAncestor(hasText(title))
+
+    fun top(title: String): Float = compose.onNode(row(title)).boundsTop()
+
+    fun exists(matcher: SemanticsMatcher): Boolean = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+
+    fun SemanticsNode.texts(): List<String> =
+        config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text }
+
+    /** 画面に出ている文字列のうち、prefix で始まるものから prefix を除いた部分（招待コードなど） */
+    fun textAfter(prefix: String): String {
+        val m = SemanticsMatcher("「$prefix」で始まる") { n -> n.texts().any { it.startsWith(prefix) } }
+        compose.waitUntil(10_000) { exists(m) }
+        return compose.onNode(m).fetchSemanticsNode().texts().first { it.startsWith(prefix) }.removePrefix(prefix)
+    }
+
+    private fun SemanticsNodeInteraction.boundsTop(): Float = fetchSemanticsNode().boundsInRoot.top
+
+    private fun not(m: SemanticsMatcher): SemanticsMatcher = SemanticsMatcher("NOT (${m.description})") { !m.matches(it) }
+
+    companion object {
+        /** ログイン画面のエミュレータ用ボタン（デバッグ版だけにあり、リソースにない） */
+        const val EMULATOR_SIGN_IN = "エミュレータでサインイン"
+    }
+}
