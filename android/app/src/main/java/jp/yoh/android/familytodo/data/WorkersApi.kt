@@ -4,6 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -12,7 +13,7 @@ import org.json.JSONObject
 /** Workers が返したエラー。code は Workers の error（offline は通信できなかったとき） */
 class ApiException(val status: Int, val code: String) : Exception("workers $status $code")
 
-data class Invite(val code: String, val expiresAt: java.time.Instant)
+data class Invite(val code: String, val expiresAt: Instant)
 
 /**
  * Cloudflare Workers（family-todo-workers）の呼び出し（設計書12章）。
@@ -62,11 +63,12 @@ class WorkersApi(private val baseUrl: String, private val auth: () -> FirebaseAu
 
     suspend fun invite(): Invite {
         val r = post("/invite")
-        return Invite(r.getString("code"), java.time.Instant.parse(r.getString("expiresAt")))
+        return Invite(r.getString("code"), Instant.parse(r.getString("expiresAt")))
     }
 
+    /** installationId は自分の端末を通知の対象から外すのに使う（設計書12章） */
     suspend fun notify(installationId: String?) {
-        post("/notify", JSONObject().apply { if (installationId != null) put("installationId", installationId) })
+        post("/notify", JSONObject().putOpt("installationId", installationId))
     }
 
     suspend fun deleteCategory(categoryId: String, moveTo: String, installationId: String?) {
@@ -75,7 +77,7 @@ class WorkersApi(private val baseUrl: String, private val auth: () -> FirebaseAu
             JSONObject()
                 .put("categoryId", categoryId)
                 .put("moveToCategoryId", moveTo)
-                .apply { if (installationId != null) put("installationId", installationId) },
+                .putOpt("installationId", installationId),
         )
     }
 }

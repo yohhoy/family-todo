@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.sync
 import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.sameField
 
 /**
  * 未送信だった操作1件を、サーバーの内容と突き合わせた結果（設計書11章「即応性と通信量の改善」の1）。
@@ -32,15 +33,3 @@ fun reconcile(fields: Set<String>, local: TodoItem?, server: TodoItem?): Reconci
 /** 突き合わせの済んだ未送信の記録を消す。確かめている間に増えた操作（項目が変わった記録）は残す */
 fun LocalState.withoutChecked(checked: Map<String, Set<String>>): LocalState =
     copy(pending = pending.filter { (id, fields) -> checked[id] != fields })
-
-private fun sameField(field: String, a: TodoItem, b: TodoItem): Boolean = when (field) {
-    Field.TITLE -> a.title == b.title
-    Field.NOTE -> a.note == b.note
-    Field.CATEGORY_ID -> a.categoryId == b.categoryId
-    Field.DONE -> a.done == b.done && a.doneBy == b.doneBy
-    Field.ASSIGNEE -> a.assigneeUid == b.assigneeUid
-    Field.DUE_DATE -> a.dueDate == b.dueDate
-    Field.IMPORTANT -> a.important == b.important
-    Field.ORDER -> a.order == b.order
-    else -> true
-}

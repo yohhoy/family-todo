@@ -22,6 +22,7 @@ import jp.yoh.android.familytodo.data.isPermissionDenied
 import jp.yoh.android.familytodo.data.toCategory
 import jp.yoh.android.familytodo.data.toTimestamp
 import jp.yoh.android.familytodo.data.toTodo
+import jp.yoh.android.familytodo.data.withFieldsOf
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -247,23 +248,4 @@ fun LocalState.merged(f: Fetched, now: Long, zone: ZoneId = ZoneId.systemDefault
         categories = f.categories,
         settings = settings.copy(widgetTargets = widgetTargets),
     ).pruned(now, zone)
-}
-
-/** fields に挙げた項目だけを local の値にする */
-private fun TodoItem.withFieldsOf(local: TodoItem, fields: Set<String>): TodoItem {
-    var t = this
-    for (field in fields) {
-        t = when (field) {
-            Field.TITLE -> t.copy(title = local.title)
-            Field.NOTE -> t.copy(note = local.note)
-            Field.CATEGORY_ID -> t.copy(categoryId = local.categoryId)
-            Field.DONE -> t.copy(done = local.done, doneBy = local.doneBy, doneAt = local.doneAt)
-            Field.ASSIGNEE -> t.copy(assigneeUid = local.assigneeUid)
-            Field.DUE_DATE -> t.copy(dueDate = local.dueDate)
-            Field.IMPORTANT -> t.copy(important = local.important)
-            Field.ORDER -> t.copy(order = local.order)
-            else -> t
-        }
-    }
-    return t
 }

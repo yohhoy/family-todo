@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 
@@ -42,13 +43,32 @@ fun DocumentSnapshot.toTodo(): TodoItem? {
     )
 }
 
+/** 新規登録で書くドキュメント。すべての項目を書き、作成・更新時刻はサーバー時刻にする（設計書13章・14章） */
+fun TodoItem.toNewDocument(): Map<String, Any?> = mapOf(
+    Field.CATEGORY_ID to categoryId,
+    Field.TITLE to title,
+    Field.NOTE to note,
+    Field.DONE to false,
+    Field.DONE_BY to null,
+    Field.DONE_AT to null,
+    Field.ASSIGNEE to assigneeUid,
+    Field.DUE_DATE to dueDate,
+    Field.IMPORTANT to important,
+    Field.ORDER to order,
+    Field.DELETED to false,
+    Field.DELETED_AT to null,
+    Field.CREATED_BY to createdBy,
+    Field.CREATED_AT to FieldValue.serverTimestamp(),
+    Field.UPDATED_AT to FieldValue.serverTimestamp(),
+)
+
 fun DocumentSnapshot.toCategory(): Category? {
     if (!exists()) return null
     return Category(
         id = id,
-        name = getString("name") ?: "",
-        order = getDouble("order") ?: 0.0,
-        deleting = getBoolean("deleting") ?: false,
+        name = getString(CategoryField.NAME) ?: "",
+        order = getDouble(CategoryField.ORDER) ?: 0.0,
+        deleting = getBoolean(CategoryField.DELETING) ?: false,
     )
 }
 

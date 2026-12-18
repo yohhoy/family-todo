@@ -87,31 +87,10 @@ class TodoRepository(
                 createdAt = now,
                 updatedAt = now,
             )
-            s.copy(todos = s.todos + (todo.id to todo)).withPending(todo.id, listOf(Field.TITLE))
+            s.withTodo(todo, listOf(Field.TITLE))
         }
         val todo = state.todos.getValue(ref.id)
-        batch(familyId) { b ->
-            b.set(
-                ref,
-                mapOf(
-                    Field.CATEGORY_ID to todo.categoryId,
-                    Field.TITLE to todo.title,
-                    Field.NOTE to "",
-                    Field.DONE to false,
-                    Field.DONE_BY to null,
-                    Field.DONE_AT to null,
-                    Field.ASSIGNEE to todo.assigneeUid,
-                    Field.DUE_DATE to todo.dueDate,
-                    Field.IMPORTANT to false,
-                    Field.ORDER to todo.order,
-                    Field.DELETED to false,
-                    Field.DELETED_AT to null,
-                    Field.CREATED_BY to uid,
-                    Field.CREATED_AT to FieldValue.serverTimestamp(),
-                    Field.UPDATED_AT to FieldValue.serverTimestamp(),
-                ),
-            )
-        }
+        batch(familyId) { b -> b.set(ref, todo.toNewDocument()) }
         setLastCategory(input.categoryId)
         afterChange(state.settings.graceSeconds)
         return ref.id
@@ -128,7 +107,7 @@ class TodoRepository(
         val state = store.update { s ->
             val t = s.todos[id] ?: return@update s
             val updated = t.withChanges(changes, now)
-            s.copy(todos = s.todos + (id to updated)).withPending(id, changes.keys)
+            s.withTodo(updated, changes.keys)
         }
         writeTodo(familyId, id, changes)
         if (Field.CATEGORY_ID in changes) setLastCategory(changes[Field.CATEGORY_ID] as String)
@@ -136,39 +115,37 @@ class TodoRepository(
     }
 
     /** 完了と取り消し。猶予期間のあいだは元の位置に残す（設計書6章） */
-    suspend fun toggleDone(id: String) {
-        val (uid, familyId) = session()
-        val now = clock()
-        var changes: Map<String, Any?> = emptyMap()
-        val state = store.update { s ->
-            val t = s.todos[id] ?: return@update s
-            val updated = t.toggledDone(uid, now)
-            changes = if (updated.done) {
-                mapOf(Field.DONE to true, Field.DONE_BY to uid, Field.DONE_AT to FieldValue.serverTimestamp())
-            } else {
-                mapOf(Field.DONE to false, Field.DONE_BY to null, Field.DONE_AT to null)
-            }
-            s.withGrace(t, now).copy(todos = s.todos + (id to updated)).withPending(id, listOf(Field.DONE))
+    suspend fun toggleDone(id: String) = toggle(id, Field.DONE, { t, uid, now -> t.toggledDone(uid, now) }) { t ->
+        if (t.done) {
+            mapOf(Field.DONE to true, Field.DONE_BY to t.doneBy, Field.DONE_AT to FieldValue.serverTimestamp())
+        } else {
+            mapOf(Field.DONE to false, Field.DONE_BY to null, Field.DONE_AT to null)
         }
-        if (changes.isEmpty()) return
-        writeTodo(familyId, id, changes)
-        Work.scheduleGraceExpiry(context, state.settings.graceSeconds)
-        afterChange(state.settings.graceSeconds)
     }
 
     /** 重要マークの切り替え。家族共通（設計書2章） */
-    suspend fun toggleImportant(id: String) {
-        val (_, familyId) = session()
+    suspend fun toggleImportant(id: String) =
+        toggle(id, Field.IMPORTANT, { t, _, now -> t.copy(important = !t.important, updatedAt = now) }) { t ->
+            mapOf(Field.IMPORTANT to t.important)
+        }
+
+    /** 完了・重要の切り替え。切り替える前の値で猶予期間を付け、過ぎたらウィジェットを並べ直す */
+    private suspend fun toggle(
+        id: String,
+        field: String,
+        toggled: (todo: TodoItem, uid: String, now: Long) -> TodoItem,
+        changes: (TodoItem) -> Map<String, Any?>,
+    ) {
+        val (uid, familyId) = session()
         val now = clock()
-        var important: Boolean? = null
+        var updated: TodoItem? = null
         val state = store.update { s ->
             val t = s.todos[id] ?: return@update s
-            important = !t.important
-            s.withGrace(t, now).copy(todos = s.todos + (id to t.copy(important = !t.important, updatedAt = now)))
-                .withPending(id, listOf(Field.IMPORTANT))
+            val u = toggled(t, uid, now).also { updated = it }
+            s.withGrace(t, now).withTodo(u, listOf(field))
         }
-        val value = important ?: return
-        writeTodo(familyId, id, mapOf(Field.IMPORTANT to value))
+        val u = updated ?: return
+        writeTodo(familyId, id, changes(u))
         Work.scheduleGraceExpiry(context, state.settings.graceSeconds)
         afterChange(state.settings.graceSeconds)
     }
@@ -194,7 +171,7 @@ class TodoRepository(
             var out = st
             for ((tid, o) in newOrders) {
                 val t = out.todos[tid] ?: continue
-                out = out.copy(todos = out.todos + (tid to t.copy(order = o, updatedAt = now))).withPending(tid, listOf(Field.ORDER))
+                out = out.withTodo(t.copy(order = o, updatedAt = now), listOf(Field.ORDER))
             }
             out
         }
@@ -226,12 +203,12 @@ class TodoRepository(
             b.set(
                 ref,
                 mapOf(
-                    "name" to trimmed,
-                    "order" to order,
-                    "deleting" to false,
-                    "createdBy" to uid,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp(),
+                    CategoryField.NAME to trimmed,
+                    CategoryField.ORDER to order,
+                    CategoryField.DELETING to false,
+                    CategoryField.CREATED_BY to uid,
+                    CategoryField.CREATED_AT to FieldValue.serverTimestamp(),
+                    CategoryField.UPDATED_AT to FieldValue.serverTimestamp(),
                 ),
             )
         }
@@ -245,7 +222,7 @@ class TodoRepository(
         if (trimmed.isEmpty() || trimmed == c.name || c.deleting) return
         store.update { it.copy(categories = it.categories + (id to c.copy(name = trimmed))) }
         batch(familyId) { b ->
-            b.update(Refs.categories(db(), familyId).document(id), "name", trimmed, "updatedAt", FieldValue.serverTimestamp())
+            b.update(Refs.categories(db(), familyId).document(id), CategoryField.NAME, trimmed, CategoryField.UPDATED_AT, FieldValue.serverTimestamp())
         }
         afterChange(s.settings.graceSeconds)
     }
@@ -262,7 +239,7 @@ class TodoRepository(
             for ((cid, o) in newOrders) {
                 // 削除中のカテゴリはルールで書き換えられないので、並べ替えからも外す
                 if (s.categories[cid]?.deleting == true) continue
-                b.update(Refs.categories(db(), familyId).document(cid), "order", o, "updatedAt", FieldValue.serverTimestamp())
+                b.update(Refs.categories(db(), familyId).document(cid), CategoryField.ORDER, o, CategoryField.UPDATED_AT, FieldValue.serverTimestamp())
             }
         }
         afterChange(s.settings.graceSeconds)

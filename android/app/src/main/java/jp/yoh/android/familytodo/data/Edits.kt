@@ -9,6 +9,10 @@ package jp.yoh.android.familytodo.data
 fun LocalState.withPending(id: String, fields: Collection<String>): LocalState =
     copy(pending = pending + (id to (pending[id].orEmpty() + fields)))
 
+/** 端末内の TODO を差し替え、変えた項目を未送信として記録する */
+fun LocalState.withTodo(todo: TodoItem, changed: Collection<String>): LocalState =
+    copy(todos = todos + (todo.id to todo)).withPending(todo.id, changed)
+
 /**
  * 編集で実際に変わる項目と、その新しい値（Firestore のフィールド名がキー。null は値を消す）。
  * 題名は前後の空白を除いて上限で切り、空になるなら変えない。メモは上限で切る。

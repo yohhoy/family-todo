@@ -128,6 +128,16 @@ data class LocalState(
     }
 }
 
+/** カテゴリの Firestore のフィールド名 */
+object CategoryField {
+    const val NAME = "name"
+    const val ORDER = "order"
+    const val DELETING = "deleting"
+    const val CREATED_BY = "createdBy"
+    const val CREATED_AT = "createdAt"
+    const val UPDATED_AT = "updatedAt"
+}
+
 /** 項目名（未送信の操作の記録と、Firestore のフィールド名に使う） */
 object Field {
     const val CATEGORY_ID = "categoryId"

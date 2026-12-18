@@ -42,9 +42,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 
-/** どの画面を出すか */
-enum class Phase { LOADING, LOGIN, SETUP, MAIN }
-
 /**
  * アプリとウィジェットから開くシートで共有する ViewModel。
  * 表示は端末内の状態（LocalStore）から作り、操作は TodoRepository に渡す。
@@ -83,19 +80,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun sayError(e: Throwable) {
         when (e) {
-            is ApiException -> say(
-                when (e.code) {
-                    "offline" -> R.string.error_offline
-                    "not_allowed" -> R.string.error_not_allowed
-                    "already_member" -> R.string.error_already_member
-                    "invalid_code" -> R.string.error_invalid_code
-                    "code_used" -> R.string.error_code_used
-                    "code_expired" -> R.string.error_code_expired
-                    "not_member" -> R.string.error_not_member
-                    "worker_url_not_set" -> R.string.error_worker_url
-                    else -> return say(R.string.error_generic, e.code)
-                },
-            )
+            is ApiException -> ERROR_MESSAGES[e.code]?.let { say(it) } ?: say(R.string.error_generic, e.code)
             is NotReadyException -> say(R.string.not_ready)
             else -> say(R.string.error_generic, e.javaClass.simpleName)
         }
@@ -125,10 +110,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(option).build())
                 val cred = result.credential
                 check(cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
-                val idToken = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                graph.auth().signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                _signedIn.value = true
-                start()
+                signInWithGoogleIdToken(GoogleIdTokenCredential.createFrom(cred.data).idToken)
             } catch (e: GetCredentialCancellationException) {
                 // 利用者が閉じた
             } catch (e: NoCredentialException) {
@@ -156,14 +138,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .put("email_verified", true)
                     .put("name", name)
                     .toString()
-                graph.auth().signInWithCredential(GoogleAuthProvider.getCredential(fakeIdToken, null)).await()
-                _signedIn.value = true
-                start()
+                signInWithGoogleIdToken(fakeIdToken)
             } catch (e: Exception) {
                 Log.w(TAG, "emulator sign-in failed: ${e.javaClass.simpleName}")
                 say(R.string.sign_in_failed)
             }
         }
+    }
+
+    private suspend fun signInWithGoogleIdToken(idToken: String) {
+        graph.auth().signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        _signedIn.value = true
+        start()
     }
 
     private fun joined(familyId: String) {
@@ -262,6 +248,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val TAG = "AppViewModel"
+
+        /** Workers のエラーコードと、利用者に出す文 */
+        private val ERROR_MESSAGES = mapOf(
+            "offline" to R.string.error_offline,
+            "not_allowed" to R.string.error_not_allowed,
+            "already_member" to R.string.error_already_member,
+            "invalid_code" to R.string.error_invalid_code,
+            "code_used" to R.string.error_code_used,
+            "code_expired" to R.string.error_code_expired,
+            "not_member" to R.string.error_not_member,
+            "worker_url_not_set" to R.string.error_worker_url,
+        )
         const val HISTORY_PAGE = 20
     }
 }

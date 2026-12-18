@@ -272,7 +272,7 @@ class TodoWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         val pending = goAsync()
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+        context.graph.appScope.launch {
             try {
                 context.graph.repo.removeWidgets(appWidgetIds)
             } finally {
