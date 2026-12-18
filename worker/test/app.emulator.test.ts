@@ -142,6 +142,25 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect((await call("/join", "bob", { code: code2, nickname: "パパ" })).body).toEqual({ error: "already_member" });
   });
 
+  it("lets only one of two people use the same code at the same time", async () => {
+    const familyId = await createFamily();
+    const code = await invite();
+    const results = await Promise.all([
+      call("/join", "bob", { code, nickname: "パパ" }),
+      call("/join", "carol", { code, nickname: "むすめ" }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 410]);
+    expect(results.find((r) => r.status === 410)?.body).toEqual({ error: "code_used" });
+    // 断られた人は、家族にも users にも書かれない
+    const winner = results[0].status === 200 ? "bob" : "9carol";
+    const loser = winner === "bob" ? "9carol" : "bob";
+    const family = await fs.get(`families/${familyId}`);
+    expect(family?.data.memberUids).toEqual(["alice", winner]);
+    expect(Object.keys(family?.data.memberNames as object).sort()).toEqual(["alice", winner].sort());
+    expect((await fs.get(`invites/${code}`))?.data.usedBy).toBe(winner);
+    expect(await fs.get(`users/${loser}`)).toBeNull();
+  });
+
   it("only members can invite and notify; notify carries the sender", async () => {
     const familyId = await createFamily();
     expect((await call("/invite", "bob")).body).toEqual({ error: "not_member" });
@@ -200,6 +219,38 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     // 削除中のカテゴリへは移せない
     await fs.commit([fs.set(`${cats}/gone`, { name: "y", order: 4, deleting: true })]);
     expect((await call("/categories/delete", "alice", { categoryId: "home", moveToCategoryId: "gone" })).status).toBe(400);
+  });
+
+  /** TODO を n 件まとめて作る（1回の書き込みは400件まで） */
+  async function createTodos(familyId: string, n: number, data: Record<string, unknown>) {
+    const writes = Array.from({ length: n }, (_, i) => fs.set(`families/${familyId}/todos/many${i}`, data));
+    for (let i = 0; i < n; i += 400) await fs.commit(writes.slice(i, i + 400));
+  }
+
+  it("moves every todo of a category that does not fit in one batch", async () => {
+    const familyId = await createFamily();
+    const cats = `families/${familyId}/categories`;
+    await fs.commit([fs.set(`${cats}/shop`, { name: "買い物", order: 1 }), fs.set(`${cats}/home`, { name: "家", order: 2 })]);
+    await createTodos(familyId, 401, { categoryId: "shop", title: "t" }); // 200件ずつ移すので3回に分かれる
+    expect((await call("/categories/delete", "alice", { categoryId: "shop", moveToCategoryId: "home" })).body).toEqual({ ok: true });
+    const todos = await fs.runQuery(`families/${familyId}`, { from: [{ collectionId: "todos" }] });
+    expect(todos).toHaveLength(401);
+    expect(todos.every((t) => t.data.categoryId === "home")).toBe(true);
+    expect(await fs.get(`${cats}/shop`)).toBeNull();
+  });
+
+  it("purges more todos than fit in one batch", async () => {
+    const familyId = await createFamily();
+    const deletedAt = new Date(now.getTime() - 31 * 24 * 3600 * 1000);
+    await createTodos(familyId, 401, { deleted: true, deletedAt }); // 400件ずつ消すので2回に分かれる
+    expect(await purgeDeletedTodos(deps)).toBe(401);
+    expect(await fs.runQuery(`families/${familyId}`, { from: [{ collectionId: "todos" }] })).toEqual([]);
+  });
+
+  it("lists every family across pages", async () => {
+    const ids = ["f1", "f2", "f3", "f4", "f5"];
+    await fs.commit(ids.map((id) => fs.set(`families/${id}`, { memberUids: [] })));
+    expect((await fs.listIds("families", 2)).sort()).toEqual(ids);
   });
 
   it("purges only todos deleted more than 30 days ago", async () => {

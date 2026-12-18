@@ -38,6 +38,59 @@ describe("encoding", () => {
   });
 });
 
+/** 2人が同時に書いたときなど、競合した（ABORTED）トランザクションのやり直し（設計書12章） */
+describe("runTransaction", () => {
+  /** commit の結果を順に返す Firestore の代わり。呼ばれた操作とトランザクションを記録する */
+  function fake(commits: (string | null)[]) {
+    const calls: string[] = [];
+    let begun = 0;
+    const fetcher = (async (url: string, init: RequestInit) => {
+      const method = url.slice(url.lastIndexOf(":") + 1);
+      if (method === "beginTransaction") {
+        calls.push(method);
+        return Response.json({ transaction: `tx${++begun}` });
+      }
+      const { transaction } = JSON.parse(init.body as string) as { transaction: string };
+      calls.push(`${method} ${transaction}`);
+      const status = method === "commit" ? commits.shift() : null;
+      return status ? Response.json({ error: { status } }, { status: 409 }) : Response.json({});
+    }) as unknown as typeof fetch;
+    return { calls, fs: new Firestore("p", async () => "t", "http://firestore.test/v1", fetcher) };
+  }
+
+  it("starts over from the reads when it was aborted", async () => {
+    const { calls, fs } = fake(["ABORTED", null]);
+    const seen: string[] = [];
+    const result = await fs.runTransaction(async (tx) => {
+      seen.push(tx);
+      return { writes: [], result: `read in ${tx}` };
+    });
+    expect(result).toBe("read in tx2");
+    expect(seen).toEqual(["tx1", "tx2"]);
+    expect(calls).toEqual(["beginTransaction", "commit tx1", "rollback tx1", "beginTransaction", "commit tx2"]);
+  });
+
+  it("gives up after five attempts", async () => {
+    const { calls, fs } = fake(Array<string>(10).fill("ABORTED"));
+    await expect(fs.runTransaction(async () => ({ writes: [], result: null }))).rejects.toThrow("ABORTED");
+    expect(calls.filter((c) => c.startsWith("commit"))).toHaveLength(5);
+  });
+
+  it("does not retry other failures, and rolls back", async () => {
+    const denied = fake(["PERMISSION_DENIED"]);
+    await expect(denied.fs.runTransaction(async () => ({ writes: [], result: null }))).rejects.toThrow("PERMISSION_DENIED");
+    expect(denied.calls).toEqual(["beginTransaction", "commit tx1", "rollback tx1"]);
+
+    const refused = fake([]);
+    await expect(
+      refused.fs.runTransaction(async () => {
+        throw new Error("code_used");
+      }),
+    ).rejects.toThrow("code_used");
+    expect(refused.calls).toEqual(["beginTransaction", "rollback tx1"]);
+  });
+});
+
 describe("input rules", () => {
   it("invite codes are 10 characters from the alphabet and normalize", () => {
     const c = newInviteCode();

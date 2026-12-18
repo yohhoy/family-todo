@@ -131,6 +131,18 @@ object Backend {
         request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
     }
 
+    /** カテゴリの削除が途中で止まった状態にする（Worker が deleting を付けたあとに失敗した形）。changedAt は変えない */
+    fun markCategoryDeleting(familyId: String, categoryId: String) {
+        val write = JSONObject()
+            .put(
+                "update",
+                JSONObject().put("name", "$DOCS/families/$familyId/categories/$categoryId")
+                    .put("fields", JSONObject().put("deleting", bool(true))),
+            )
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("deleting")))
+        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
+    }
+
     private fun changedAtWrite(family: String) = JSONObject()
         .put("update", JSONObject().put("name", family).put("fields", JSONObject()))
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray()))
