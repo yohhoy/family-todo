@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
+import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.ApiException
 import jp.yoh.android.familytodo.data.Field
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import org.json.JSONObject
 
 /** どの画面を出すか */
 enum class Phase { LOADING, LOGIN, SETUP, MAIN }
@@ -134,6 +136,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 say(R.string.sign_in_failed)
             } catch (e: Exception) {
                 Log.w(TAG, "sign-in failed: ${e.javaClass.simpleName}")
+                say(R.string.sign_in_failed)
+            }
+        }
+    }
+
+    /**
+     * デバッグ版でエミュレータにつないでいるときだけ: Google の画面を通さずにサインインする。
+     * Auth エミュレータは、署名のない JSON を Google の IDトークンとして受け付ける。
+     */
+    fun signInForEmulator(email: String) {
+        if (!BuildConfig.USE_FIREBASE_EMULATORS) return
+        viewModelScope.launch {
+            try {
+                val name = email.substringBefore("@")
+                val fakeIdToken = JSONObject()
+                    .put("sub", "emulator-" + name)
+                    .put("email", email)
+                    .put("email_verified", true)
+                    .put("name", name)
+                    .toString()
+                graph.auth().signInWithCredential(GoogleAuthProvider.getCredential(fakeIdToken, null)).await()
+                _signedIn.value = true
+                start()
+            } catch (e: Exception) {
+                Log.w(TAG, "emulator sign-in failed: ${e.javaClass.simpleName}")
                 say(R.string.sign_in_failed)
             }
         }

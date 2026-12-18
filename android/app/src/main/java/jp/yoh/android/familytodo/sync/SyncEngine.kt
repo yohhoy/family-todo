@@ -20,9 +20,11 @@ import jp.yoh.android.familytodo.data.isPermissionDenied
 import jp.yoh.android.familytodo.data.toCategory
 import jp.yoh.android.familytodo.data.toTimestamp
 import jp.yoh.android.familytodo.data.toTodo
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface SyncResult {
     /** changed: TODO かカテゴリを読み直した */
@@ -47,12 +49,20 @@ class SyncEngine(
     private val db: () -> FirebaseFirestore,
     private val auth: () -> FirebaseAuth,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val isOnline: () -> Boolean = { true },
 ) {
     private val mutex = Mutex()
 
     suspend fun sync(forceFull: Boolean = false): SyncResult = mutex.withLock {
+        if (!isOnline()) return@withLock SyncResult.Offline
         try {
-            doSync(forceFull)
+            // オフラインのとき、サーバー指定の読み取りがすぐに失敗せず待ち続けることがある。
+            // 待ち続けると次の取得もこのロックで止まるので、時間で打ち切ってオフライン扱いにする
+            withTimeoutOrNull(SYNC_TIMEOUT_MS) { doSync(forceFull) } ?: SyncResult.Offline.also {
+                Log.w(TAG, "sync timed out")
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             when {
                 e.isOffline -> SyncResult.Offline
@@ -97,8 +107,6 @@ class SyncEngine(
         val memberNames = (family.get("memberNames") as? Map<String, String>).orEmpty()
         val changedAt = family.getTimestamp("changedAt")?.toDate()?.time
 
-        ensureTopic(familyId)
-
         val now = clock()
         val needFull = forceFull || state.cursor == null || now - state.lastSyncAt > FULL_REFETCH_AFTER_MS
         if (!needFull && changedAt != null && changedAt == state.changedAt) {
@@ -107,6 +115,7 @@ class SyncEngine(
                 it.copy(memberUids = memberUids, memberNames = memberNames, lastSyncAt = now, notMember = false)
                     .pruned(now)
             }
+            ensureTopic(familyId)
             return SyncResult.Ok(changed = false)
         }
 
@@ -157,6 +166,7 @@ class SyncEngine(
                 settings = s.settings.copy(widgetTargets = widgetTargets),
             ).pruned(now)
         }
+        ensureTopic(familyId)
         return SyncResult.Ok(changed = true)
     }
 
@@ -165,10 +175,21 @@ class SyncEngine(
         return SyncResult.NotMember
     }
 
+    /**
+     * 家族のトピックに登録する。取得が済んでから行い、終わらなければ10秒で打ち切る
+     * （Google Play 開発者サービスが応答しないと、完了の知らせが来ないことがある）。
+     * 失敗しても次の取得でやり直し、届かない分は定期更新で補う。
+     */
     private suspend fun ensureTopic(familyId: String) {
         if (store.current().topicFamilyId == familyId) return
-        FirebaseMessaging.getInstance().subscribeToTopic(Refs.topic(familyId)).await()
-        store.update { it.copy(topicFamilyId = familyId) }
+        try {
+            val done = withTimeoutOrNull(TOPIC_TIMEOUT_MS) {
+                FirebaseMessaging.getInstance().subscribeToTopic(Refs.topic(familyId)).await()
+            }
+            if (done != null) store.update { it.copy(topicFamilyId = familyId) } else Log.w(TAG, "topic subscription timed out")
+        } catch (e: Exception) {
+            Log.w(TAG, "topic subscription failed: ${e.javaClass.simpleName}")
+        }
     }
 
     private fun QuerySnapshot.todos(): List<TodoItem> = documents.mapNotNull { it.toTodo() }
@@ -177,6 +198,9 @@ class SyncEngine(
         private const val TAG = "SyncEngine"
         /** 物理削除（30日）より早めに全件を取り直し、削除を取りこぼさない（設計書11章） */
         const val FULL_REFETCH_AFTER_MS = 25L * 24 * 3600 * 1000
+        private const val TOPIC_TIMEOUT_MS = 10_000L
+        /** 1回の取得の上限。トピック登録の待ち（10秒）を含めても収まる長さにする */
+        const val SYNC_TIMEOUT_MS = 30_000L
     }
 }
 

@@ -18,6 +18,7 @@ object Work {
     private const val SYNC_NOW = "sync-now"
     private const val NOTIFY = "notify"
     private const val GRACE = "grace-expiry"
+    private const val WIDGET_REFRESH = "widget-refresh"
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -36,6 +37,18 @@ object Work {
             .build()
         // 取得中に次の通知が来ても取りこぼさないよう、後ろにつなぐ
         WorkManager.getInstance(context).enqueueUniqueWork(SYNC_NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+    }
+
+    /**
+     * ウィジェットの更新ボタン。ボタンの処理（ブロードキャストの受信）の中で取得を待つと、
+     * 長引いたときに応答なし（ANR）としてアプリが終了させられるので、WorkManager に任せる。
+     * オフラインかどうかを見出しに出すため、ネットワークの条件は付けない
+     */
+    fun refreshWidget(context: Context) {
+        val req = OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WIDGET_REFRESH, ExistingWorkPolicy.KEEP, req)
     }
 
     /**

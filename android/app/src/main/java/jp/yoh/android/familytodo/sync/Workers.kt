@@ -18,8 +18,13 @@ import jp.yoh.android.familytodo.data.isPermissionDenied
 import jp.yoh.android.familytodo.data.toTodo
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.widget.Widgets
+import jp.yoh.android.familytodo.widget.WidgetStatus
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** サーバーからの取得（FCM を受けたときと定期更新） */
@@ -131,5 +136,33 @@ class GraceExpiryWorker(context: Context, params: WorkerParameters) : CoroutineW
         Widgets.updateAll(applicationContext)
         Log.d("GraceExpiry", "widgets re-sorted")
         return Result.success()
+    }
+}
+
+/**
+ * ウィジェットの更新ボタン（設計書5章）。取得中は見出しに「更新中」、オフラインなら「オフライン」を短く出す。
+ * 途中で失敗・中断しても「更新中」のまま押せなくならないよう、最後に必ず表示を戻す
+ */
+class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        var result: SyncResult? = null
+        try {
+            WidgetStatus.flow.update { it.copy(refreshing = true, offline = false) }
+            Widgets.updateAll(applicationContext)
+            result = applicationContext.graph.sync.sync()
+        } finally {
+            WidgetStatus.flow.update { WidgetStatus(refreshing = false, offline = result is SyncResult.Offline) }
+            withContext(NonCancellable) { Widgets.updateAll(applicationContext) }
+        }
+        if (result is SyncResult.Offline) {
+            delay(OFFLINE_LABEL_MS)
+            WidgetStatus.flow.update { it.copy(offline = false) }
+            Widgets.updateAll(applicationContext)
+        }
+        return Result.success()
+    }
+
+    private companion object {
+        const val OFFLINE_LABEL_MS = 3000L
     }
 }

@@ -54,11 +54,10 @@ import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoRow
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
-import jp.yoh.android.familytodo.sync.SyncResult
+import jp.yoh.android.familytodo.sync.Work
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.initialOf
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -262,14 +261,8 @@ class RefreshAction : ActionCallback {
         if (WidgetStatus.flow.value.refreshing) return
         WidgetStatus.flow.update { it.copy(refreshing = true, offline = false) }
         Widgets.updateAll(context)
-        val result = context.graph.sync.sync()
-        WidgetStatus.flow.update { WidgetStatus(refreshing = false, offline = result is SyncResult.Offline) }
-        Widgets.updateAll(context)
-        if (result is SyncResult.Offline) {
-            delay(3000)
-            WidgetStatus.flow.update { it.copy(offline = false) }
-            Widgets.updateAll(context)
-        }
+        // 取得そのものは WidgetRefreshWorker で行う（ここで待つと ANR になりうる）
+        Work.refreshWidget(context)
     }
 }
 

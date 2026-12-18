@@ -50,10 +50,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.DocumentSnapshot
@@ -61,6 +65,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.Invite
@@ -110,6 +115,13 @@ fun LoginScreen(vm: AppViewModel, snackbar: SnackbarHostState) {
             Text(stringResource(R.string.sign_in_lead), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(24.dp))
             Button(onClick = { vm.signIn(activity) }) { Text(stringResource(R.string.sign_in_google)) }
+            if (BuildConfig.USE_FIREBASE_EMULATORS) {
+                // デバッグ版でエミュレータにつないでいるときだけ出す
+                var email by rememberSaveable { mutableStateOf("parent@example.com") }
+                Spacer(Modifier.height(32.dp))
+                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("エミュレータ用アカウント") }, singleLine = true)
+                OutlinedButton(onClick = { vm.signInForEmulator(email.trim()) }) { Text("エミュレータでサインイン") }
+            }
         }
     }
 }
@@ -371,17 +383,25 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
 
 @Composable
 private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit) {
-    var name by remember { mutableStateOf(initial) }
+    // 名前の変更ではカーソルを末尾に置き、すぐ入力できるようにする
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val name = field.text
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.limit(Limits.CATEGORY_NAME) },
+                value = field,
+                onValueChange = { v ->
+                    field = if (v.text.length <= Limits.CATEGORY_NAME) v
+                    else v.copy(text = v.text.limit(Limits.CATEGORY_NAME), selection = TextRange(Limits.CATEGORY_NAME))
+                },
                 label = { Text(stringResource(R.string.category_name)) },
                 singleLine = true,
                 supportingText = { Text(stringResource(R.string.remaining_chars, Limits.CATEGORY_NAME - name.length)) },
+                modifier = Modifier.focusRequester(focus),
             )
         },
         confirmButton = { TextButton(onClick = { onDone(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.ok)) } },

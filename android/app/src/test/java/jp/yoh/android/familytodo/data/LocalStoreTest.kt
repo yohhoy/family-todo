@@ -1,0 +1,64 @@
+package jp.yoh.android.familytodo.data
+
+import androidx.datastore.core.CorruptionException
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+/** 端末内データの保存形式。読めなくなると未送信の操作や設定が失われるので、往復と互換性を確かめる */
+class LocalStoreTest {
+    private fun write(s: LocalState): String =
+        ByteArrayOutputStream().also { runBlocking { LocalStateSerializer.writeTo(s, it) } }.toString(Charsets.UTF_8)
+
+    private fun read(text: String): LocalState =
+        runBlocking { LocalStateSerializer.readFrom(ByteArrayInputStream(text.toByteArray())) }
+
+    @Test
+    fun roundTripsEverything() {
+        val state = LocalState(
+            uid = "u1",
+            familyId = "f1",
+            topicFamilyId = "f1",
+            memberUids = listOf("u1", "u2"),
+            memberNames = mapOf("u1" to "ママ", "u2" to "パパ"),
+            changedAt = 100,
+            cursor = 90,
+            lastSyncAt = 120,
+            todos = mapOf(
+                "t1" to TodoItem(
+                    id = "t1", categoryId = "c1", title = "🛒 牛乳", note = "2本", done = true, doneBy = "u1",
+                    doneAt = 110, assigneeUid = "u2", dueDate = "2026-12-18", important = true, order = -1.5,
+                    createdBy = "u1", createdAt = 1, updatedAt = 110,
+                ),
+            ),
+            categories = mapOf("c1" to Category("c1", "未分類", 0.0)),
+            pending = mapOf("t1" to setOf(Field.DONE, Field.IMPORTANT)),
+            grace = mapOf("t1" to GraceMark(until = 200, sortDone = false, sortImportant = false, sortDoneAt = null)),
+            settings = DeviceSettings(
+                sortMode = SortMode.TITLE_DESC,
+                graceSeconds = 3,
+                lastCategoryId = "c1",
+                widgetTargets = mapOf(1 to ViewTarget.All, 2 to ViewTarget.Mine, 3 to ViewTarget.OfCategory("c1")),
+            ),
+        )
+        assertEquals(state, read(write(state)))
+    }
+
+    @Test
+    fun readsOldFilesWithUnknownOrMissingFields() {
+        // 将来の版が足した項目は無視し、ない項目は既定値で補う
+        val s = read("""{"uid":"u1","futureField":1,"todos":{"t1":{"id":"t1","categoryId":"c1","title":"x","later":true}}}""")
+        assertEquals("u1", s.uid)
+        assertEquals(TodoItem(id = "t1", categoryId = "c1", title = "x"), s.todos["t1"])
+        assertEquals(DeviceSettings(), s.settings)
+    }
+
+    @Test
+    fun brokenFileIsReportedAsCorruption() {
+        // CorruptionException なら LocalStore が空の状態に置き換え、サーバーから取り直す
+        assertThrows(CorruptionException::class.java) { read("{not json") }
+    }
+}

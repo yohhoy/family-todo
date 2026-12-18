@@ -11,13 +11,17 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 } else {
-    logger.warn("app/google-services.json がありません。Firebase は初期化されません（手順書7章）。")
+    logger.warn("app/google-services.json がありません。エミュレータ用の設定でない限り Firebase は動きません（手順書7章）。")
 }
 
 /** android/local.properties（コミットしない）から値を読む */
 val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
+
+/** 設定値。コマンドの -P で渡した値を優先し、無ければ local.properties から読む */
+fun setting(name: String, default: String): String =
+    (project.findProperty(name) as String?) ?: localProps.getProperty(name, default)
 
 /** android/keystore.properties（コミットしない）。リリース署名の設定 */
 val keystoreProps = Properties().apply {
@@ -46,7 +50,7 @@ android {
         buildConfigField(
             "String",
             "WORKER_BASE_URL",
-            "\"${localProps.getProperty("familytodo.workerBaseUrl", "")}\"",
+            "\"${setting("familytodo.workerBaseUrl", "")}\"",
         )
     }
 
@@ -62,7 +66,17 @@ android {
     }
 
     buildTypes {
+        debug {
+            // local.properties に familytodo.useFirebaseEmulators=true と書いたときだけ、
+            // 手元の Firebase エミュレータ（adb reverse した 127.0.0.1）につなぐ
+            buildConfigField(
+                "boolean",
+                "USE_FIREBASE_EMULATORS",
+                setting("familytodo.useFirebaseEmulators", "false").toBoolean().toString(),
+            )
+        }
         release {
+            buildConfigField("boolean", "USE_FIREBASE_EMULATORS", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

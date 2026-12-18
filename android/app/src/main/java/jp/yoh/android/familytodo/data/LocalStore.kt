@@ -19,7 +19,7 @@ private val json = Json {
     allowStructuredMapKeys = true
 }
 
-private object LocalStateSerializer : Serializer<LocalState> {
+internal object LocalStateSerializer : Serializer<LocalState> {
     override val defaultValue = LocalState()
 
     override suspend fun readFrom(input: InputStream): LocalState = try {

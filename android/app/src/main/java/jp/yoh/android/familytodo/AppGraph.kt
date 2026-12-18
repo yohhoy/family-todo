@@ -2,6 +2,10 @@ package jp.yoh.android.familytodo
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.installations.FirebaseInstallations
@@ -22,7 +26,7 @@ class AppGraph(context: Context) {
     val store = LocalStore(context)
     val api = WorkersApi(BuildConfig.WORKER_BASE_URL, auth)
     val repo = TodoRepository(context, store, db)
-    val sync = SyncEngine(store, db, auth)
+    val sync = SyncEngine(store, db, auth, isOnline = { context.isOnline() })
 
     /**
      * 画面より長く生きる処理用。ウィジェットから開いたシートは閉じるとすぐ破棄されるので、
@@ -44,9 +48,42 @@ class FamilyTodoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.USE_FIREBASE_EMULATORS) useFirebaseEmulators()
         Work.schedulePeriodic(this)
+    }
+
+    /**
+     * デバッグ版だけ: 手元の Firebase エミュレータにつなぐ。
+     * 端末からは adb reverse で 127.0.0.1 の各ポートを PC へ流す（Android 17 はローカルネットワークを遮断するため）。
+     */
+    private fun useFirebaseEmulators() {
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            // google-services.json が無くても動くよう、ローカル専用（demo-）のプロジェクトとして初期化する
+            FirebaseApp.initializeApp(
+                this,
+                FirebaseOptions.Builder()
+                    .setProjectId(EMULATOR_PROJECT_ID)
+                    .setApplicationId("1:000000000000:android:0000000000000000")
+                    .setApiKey("emulator-api-key")
+                    .build(),
+            )
+        }
+        FirebaseAuth.getInstance().useEmulator(EMULATOR_HOST, 9099)
+        FirebaseFirestore.getInstance().useEmulator(EMULATOR_HOST, 8080)
+    }
+
+    companion object {
+        const val EMULATOR_HOST = "127.0.0.1"
+        const val EMULATOR_PROJECT_ID = "demo-family-todo"
     }
 }
 
 val Context.graph: AppGraph
     get() = (applicationContext as FamilyTodoApp).graph
+
+/** 通信できるネットワークがあるか。ないときは取得を始めずにオフラインとして扱う */
+fun Context.isOnline(): Boolean {
+    val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
