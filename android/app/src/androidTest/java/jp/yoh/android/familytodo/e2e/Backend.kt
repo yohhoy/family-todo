@@ -113,6 +113,24 @@ object Backend {
         request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", writes), "Bearer ${user.idToken}")
     }
 
+    /**
+     * 管理者が Firebase コンソールでメンバーを外す操作（設計書13章「メンバーの削除・脱退」の1）。
+     * コンソールと同じく changedAt は変えない
+     */
+    fun removeMember(familyId: String, uid: String) {
+        val write = JSONObject()
+            .put("update", JSONObject().put("name", "$DOCS/families/$familyId").put("fields", JSONObject()))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("memberNames.`$uid`")))
+            .put(
+                "updateTransforms",
+                JSONArray().put(
+                    JSONObject().put("fieldPath", "memberUids")
+                        .put("removeAllFromArray", JSONObject().put("values", JSONArray().put(str(uid)))),
+                ),
+            )
+        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
+    }
+
     private fun changedAtWrite(family: String) = JSONObject()
         .put("update", JSONObject().put("name", family).put("fields", JSONObject()))
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray()))

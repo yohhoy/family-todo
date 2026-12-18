@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -79,9 +80,14 @@ class AppDriver(private val compose: ComposeTestRule) {
         compose.waitUntil(5_000) { exists(row(title)) }
     }
 
-    fun refresh(untilShown: String) {
-        compose.waitUntil(5_000) { exists(hasContentDescription(s(R.string.refresh))) }
+    /** 更新ボタンは取得中は押せない。行が出たあともトピック登録の待ち（最大10秒）が続くので、押せるまで待つ */
+    fun tapRefresh() {
+        compose.waitUntil(30_000) { exists(hasContentDescription(s(R.string.refresh)) and isEnabled()) }
         compose.onNodeWithContentDescription(s(R.string.refresh)).performClick()
+    }
+
+    fun refresh(untilShown: String) {
+        tapRefresh()
         compose.waitUntil(30_000) { exists(row(untilShown)) }
     }
 
@@ -115,14 +121,16 @@ class AppDriver(private val compose: ComposeTestRule) {
     /** 一覧の上部のタブ（行のカテゴリ名と区別する） */
     fun tab(name: String) = hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
-    /** 設定画面のカテゴリの行は1つのノードにまとまっていないので、名前と同じ高さにある削除ボタンを選ぶ */
-    fun categoryDeleteButton(name: String): SemanticsNodeInteraction {
+    /** 設定画面のカテゴリの行は1つのノードにまとまっていないので、名前と同じ高さにあるボタンを選ぶ */
+    fun categoryButton(@StringRes description: Int, name: String): SemanticsNodeInteraction {
         compose.waitUntil(5_000) { exists(hasText(name)) }
         val center = compose.onNode(hasText(name)).fetchSemanticsNode().boundsInRoot.center.y
-        val node = compose.onAllNodes(hasContentDescription(s(R.string.delete))).fetchSemanticsNodes()
+        val node = compose.onAllNodes(hasContentDescription(s(description))).fetchSemanticsNodes()
             .first { center in it.boundsInRoot.top..it.boundsInRoot.bottom }
-        return compose.onNode(SemanticsMatcher("削除ボタン #${node.id}") { it.id == node.id })
+        return compose.onNode(SemanticsMatcher("${s(description)}ボタン #${node.id}") { it.id == node.id })
     }
+
+    fun categoryDeleteButton(name: String): SemanticsNodeInteraction = categoryButton(R.string.delete, name)
 
     /** 行の中のボタン（完了・重要） */
     fun button(@StringRes description: Int, title: String) =

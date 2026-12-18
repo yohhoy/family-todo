@@ -117,11 +117,8 @@ fun AddTodoSheet(
     onAdd: (NewTodo) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val selectable = state.selectableCategories
-    val defaultCategory = listOf(initialCategoryId, state.settings.lastCategoryId)
-        .firstOrNull { id -> selectable.any { it.id == id } } ?: selectable.firstOrNull()?.id
     var title by rememberSaveable { mutableStateOf("") }
-    var categoryId by rememberSaveable { mutableStateOf(defaultCategory) }
+    var categoryId by rememberSaveable { mutableStateOf(state.categoryIdForNew(initialCategoryId)) }
     var assignee by rememberSaveable { mutableStateOf(initialAssigneeUid) }
     var due by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }

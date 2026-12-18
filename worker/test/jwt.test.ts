@@ -1,17 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { base64UrlEncode, resetKeyCache, verifyEmulatorIdToken, verifyIdToken } from "../src/jwt";
+import { RS256, makeKey } from "./service-account";
 
 const PROJECT = "demo-family-todo";
-const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
-
-async function makeKey(): Promise<CryptoKeyPair> {
-  return (await crypto.subtle.generateKey(
-    { ...RS256, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
-    true,
-    ["sign", "verify"],
-  )) as CryptoKeyPair;
-}
-
 async function sign(key: CryptoKey, header: object, payload: object): Promise<string> {
   const h = base64UrlEncode(JSON.stringify(header));
   const p = base64UrlEncode(JSON.stringify(payload));

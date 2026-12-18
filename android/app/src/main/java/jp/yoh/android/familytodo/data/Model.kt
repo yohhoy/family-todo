@@ -124,6 +124,15 @@ data class LocalState(
     val selectableCategories: List<Category>
         get() = sortedCategories.filter { !it.deleting }
 
+    /**
+     * 追加シートのカテゴリの初期値（設計書6章）。開いた場所のカテゴリ、最後に使ったカテゴリ、先頭のカテゴリの順に、
+     * 選べるものを使う
+     */
+    fun categoryIdForNew(initialCategoryId: String?): String? {
+        val selectable = selectableCategories.map { it.id }
+        return listOf(initialCategoryId, settings.lastCategoryId).firstOrNull { it in selectable } ?: selectable.firstOrNull()
+    }
+
     /** 一覧のタブとウィジェットで選べる表示対象: すべて、自分の担当、各カテゴリ（設計書4章・5章） */
     val viewTargets: List<ViewTarget>
         get() = listOf(ViewTarget.All, ViewTarget.Mine) + selectableCategories.map { ViewTarget.OfCategory(it.id) }
