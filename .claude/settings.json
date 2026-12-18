@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(scripts/check.sh)",
+      "Bash(scripts/check.sh full)",
+      "Bash(scripts/check.sh e2e)",
+      "Bash(scripts/check.sh all)",
+      "Bash(scripts/e2e.sh)",
+      "Bash(npm test)",
+      "Bash(npm run typecheck)",
+      "Bash(nc -z 127.0.0.1 *)",
+      "mcp__claude_ai_Claude_Docs__read",
+      "mcp__claude_ai_Claude_Docs__export",
+      "mcp__claude_ai_Claude_Docs__guide",
+      "mcp__claude-artifacts__read_artifact"
+    ]
+  }
+}
