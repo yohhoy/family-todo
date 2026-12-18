@@ -57,7 +57,7 @@ import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
 
 /** 上限を超える入力は受け付けない（残りの文字数を表示、設計書3章） */
-fun String.limit(max: Int): String = if (length <= max) this else take(max)
+fun String.limit(max: Int): String = take(max)
 
 /** 途中の高さで止めず、開くと全体を出すシート */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,9 +65,42 @@ fun String.limit(max: Int): String = if (length <= max) this else take(max)
 private fun rememberFullSheetState(): SheetState =
     rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
 
+/** 入力欄の下に出す、残りの文字数 */
 @Composable
-private fun Remaining(text: String, max: Int) {
+fun RemainingChars(text: String, max: Int) {
     Text(stringResource(R.string.remaining_chars, max - text.length))
+}
+
+/** タイトル欄（追加シートと編集シート） */
+@Composable
+private fun TitleField(
+    title: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    OutlinedTextField(
+        value = title,
+        onValueChange = { onChange(it.limit(Limits.TITLE)) },
+        label = { Text(stringResource(R.string.title_hint)) },
+        singleLine = true,
+        supportingText = { RemainingChars(title, Limits.TITLE) },
+        isError = isError,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** タイトル欄の下に横に並べるチップ（はみ出したら横にスクロール） */
+@Composable
+private fun ChipRow(content: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) { content() }
 }
 
 /**
@@ -102,21 +135,15 @@ fun AddTodoSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding()) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it.limit(Limits.TITLE) },
-                label = { Text(stringResource(R.string.title_hint)) },
-                singleLine = true,
-                supportingText = { Remaining(title, Limits.TITLE) },
+            TitleField(
+                title,
+                onChange = { title = it },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                modifier = Modifier.focusRequester(focus),
             )
             LaunchedEffect(Unit) { focus.requestFocus() }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            ChipRow {
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }
                 DueChip(due, today) { due = it }
@@ -151,16 +178,17 @@ fun EditTodoSheet(
     var confirmDelete by remember { mutableStateOf(false) }
 
     fun saveAndClose() {
+        // シートの値をそのまま渡す。変わった項目だけを書くのは TodoRepository（TodoEdit.changesFrom）
         onSave(
             TodoEdit(
-                title = title.trim().takeIf { it.isNotEmpty() && it != todo.title },
-                note = note.takeIf { it != todo.note },
-                categoryId = categoryId?.takeIf { it != todo.categoryId },
-                assigneeUid = assignee?.takeIf { it != todo.assigneeUid },
-                clearAssignee = assignee == null && todo.assigneeUid != null,
-                dueDate = due?.takeIf { it != todo.dueDate },
-                clearDueDate = due == null && todo.dueDate != null,
-                important = important.takeIf { it != todo.important },
+                title = title,
+                note = note,
+                categoryId = categoryId,
+                assigneeUid = assignee,
+                clearAssignee = assignee == null,
+                dueDate = due,
+                clearDueDate = due == null,
+                important = important,
             ),
         )
         onDismiss()
@@ -168,28 +196,17 @@ fun EditTodoSheet(
 
     ModalBottomSheet(onDismissRequest = ::saveAndClose, sheetState = rememberFullSheetState()) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding()) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it.limit(Limits.TITLE) },
-                label = { Text(stringResource(R.string.title_hint)) },
-                singleLine = true,
-                supportingText = { Remaining(title, Limits.TITLE) },
-                isError = title.isBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            TitleField(title, onChange = { title = it }, isError = title.isBlank())
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it.limit(Limits.NOTE) },
                 label = { Text(stringResource(R.string.note_hint)) },
                 minLines = 2,
                 maxLines = 6,
-                supportingText = { Remaining(note, Limits.NOTE) },
+                supportingText = { RemainingChars(note, Limits.NOTE) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            ChipRow {
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }
                 DueChip(due, today) { due = it }

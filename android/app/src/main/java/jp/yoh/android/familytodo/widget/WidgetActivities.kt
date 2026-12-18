@@ -28,11 +28,14 @@ import androidx.lifecycle.lifecycleScope
 import java.time.LocalDate
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.data.initialAssigneeUid
+import jp.yoh.android.familytodo.data.initialCategoryId
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.ui.AddTodoSheet
 import jp.yoh.android.familytodo.ui.AppViewModel
 import jp.yoh.android.familytodo.ui.EditTodoSheet
 import jp.yoh.android.familytodo.ui.FamilyTodoTheme
+import jp.yoh.android.familytodo.ui.targetName
 import kotlinx.coroutines.launch
 
 /**
@@ -84,8 +87,8 @@ class WidgetSheetActivity : ComponentActivity() {
 
         /** 追加の初期値は開いた場所に合わせる（設計書6章） */
         fun addParams(target: ViewTarget, uid: String?): ActionParameters = actionParametersOf(
-            ActionParameters.Key<String>(EXTRA_CATEGORY_ID) to ((target as? ViewTarget.OfCategory)?.categoryId ?: ""),
-            ActionParameters.Key<String>(EXTRA_ASSIGNEE) to (if (target == ViewTarget.Mine) uid ?: "" else ""),
+            ActionParameters.Key<String>(EXTRA_CATEGORY_ID) to target.initialCategoryId.orEmpty(),
+            ActionParameters.Key<String>(EXTRA_ASSIGNEE) to target.initialAssigneeUid(uid).orEmpty(),
         )
 
         fun editParams(todoId: String): ActionParameters =
@@ -116,15 +119,14 @@ class WidgetTargetActivity : ComponentActivity() {
             FamilyTodoTheme {
                 val state by store.state.collectAsStateWithLifecycle(initialValue = null)
                 val s = state ?: return@FamilyTodoTheme
-                val options = listOf(ViewTarget.All, ViewTarget.Mine) + s.selectableCategories.map { ViewTarget.OfCategory(it.id) }
                 AlertDialog(
                     onDismissRequest = ::finish,
                     title = { Text(stringResource(R.string.widget_choose_target)) },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            for (t in options) {
+                            for (t in s.viewTargets) {
                                 Text(
-                                    Widgets.targetName(this@WidgetTargetActivity, s, t),
+                                    targetName(this@WidgetTargetActivity, s, t),
                                     modifier = Modifier.fillMaxWidth().clickable {
                                         lifecycleScope.launch {
                                             graph.repo.setWidgetTarget(appWidgetId, t)

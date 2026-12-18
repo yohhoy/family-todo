@@ -1,5 +1,6 @@
 package jp.yoh.android.familytodo.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -33,6 +34,7 @@ import jp.yoh.android.familytodo.data.DueStatus
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.ViewTarget
 
 /** 端末のライト・ダーク設定に合わせて切り替える（設計書7章）。配色は未決事項のため、当面は端末の壁紙に合わせた色を使う */
 @Composable
@@ -43,12 +45,29 @@ fun FamilyTodoTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
+/** テーマに無い色（アプリとウィジェットで同じ色を使う） */
+object AppColors {
+    /** 今日が期限（設計書7章） */
+    val DueTodayLight = Color(0xFFE65100)
+    val DueTodayDark = Color(0xFFFFB74D)
+    /** 重要の星 */
+    val StarLight = Color(0xFFF9A825)
+    val StarDark = Color(0xFFFFD54F)
+}
+
 /** 期限切れは赤、今日が期限はオレンジ（設計書7章） */
 @Composable
 fun dueColor(status: DueStatus): Color = when (status) {
     DueStatus.OVERDUE -> MaterialTheme.colorScheme.error
-    DueStatus.TODAY -> if (isSystemInDarkTheme()) Color(0xFFFFB74D) else Color(0xFFE65100)
+    DueStatus.TODAY -> if (isSystemInDarkTheme()) AppColors.DueTodayDark else AppColors.DueTodayLight
     else -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/** 表示対象の名前（タブ、ウィジェットの見出し、表示対象の選択で使う） */
+fun targetName(context: Context, state: LocalState, target: ViewTarget): String = when (target) {
+    ViewTarget.All -> context.getString(R.string.target_all)
+    ViewTarget.Mine -> context.getString(R.string.target_mine)
+    is ViewTarget.OfCategory -> state.categories[target.categoryId]?.name ?: context.getString(R.string.target_all)
 }
 
 /** "2026-12-18" → "12/18"（今年でなければ年も付ける） */
@@ -137,7 +156,7 @@ fun TodoRowView(
             Icon(
                 painterResource(if (todo.important) R.drawable.ic_star else R.drawable.ic_star_border),
                 contentDescription = stringResource(if (todo.important) R.string.important_on else R.string.important_off),
-                tint = if (todo.important) Color(0xFFF9A825) else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (todo.important) AppColors.StarLight else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

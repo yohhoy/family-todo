@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -139,14 +140,7 @@ fun SetupScreen(vm: AppViewModel, state: LocalState, busy: Boolean, snackbar: Sn
         ) {
             Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.headlineSmall)
             if (state.notMember) Text(stringResource(R.string.setup_not_member), color = MaterialTheme.colorScheme.error)
-            OutlinedTextField(
-                value = nickname,
-                onValueChange = { nickname = it.limit(Limits.NICKNAME) },
-                label = { Text(stringResource(R.string.setup_nickname)) },
-                singleLine = true,
-                supportingText = { Text(stringResource(R.string.remaining_chars, Limits.NICKNAME - nickname.length)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            NicknameField(nickname, stringResource(R.string.setup_nickname), Modifier.fillMaxWidth()) { nickname = it }
             Button(onClick = { vm.createFamily(nickname) }, enabled = nickOk && !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.setup_create))
             }
@@ -182,7 +176,7 @@ fun HistoryScreen(vm: AppViewModel, state: LocalState, onBack: () -> Unit) {
     var hasMore by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     val today = LocalDate.now()
 
     fun loadMore() {
@@ -343,14 +337,7 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
     }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = nickname,
-                onValueChange = { nickname = it.limit(Limits.NICKNAME) },
-                label = { Text(stringResource(R.string.nickname)) },
-                singleLine = true,
-                supportingText = { Text(stringResource(R.string.remaining_chars, Limits.NICKNAME - nickname.length)) },
-                modifier = Modifier.weight(1f),
-            )
+            NicknameField(nickname, stringResource(R.string.nickname), Modifier.weight(1f)) { nickname = it }
             TextButton(onClick = { vm.changeNickname(nickname) }, enabled = nickname.isNotBlank() && nickname.trim() != myName) {
                 Text(stringResource(R.string.save))
             }
@@ -381,6 +368,19 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
     }
 }
 
+/** ニックネームの入力欄（家族の作成・参加と、詳細設定） */
+@Composable
+private fun NicknameField(nickname: String, label: String, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = nickname,
+        onValueChange = { onChange(it.limit(Limits.NICKNAME)) },
+        label = { Text(label) },
+        singleLine = true,
+        supportingText = { RemainingChars(nickname, Limits.NICKNAME) },
+        modifier = modifier,
+    )
+}
+
 @Composable
 private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit) {
     // 名前の変更ではカーソルを末尾に置き、すぐ入力できるようにする
@@ -400,7 +400,7 @@ private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit
                 },
                 label = { Text(stringResource(R.string.category_name)) },
                 singleLine = true,
-                supportingText = { Text(stringResource(R.string.remaining_chars, Limits.CATEGORY_NAME - name.length)) },
+                supportingText = { RemainingChars(name, Limits.CATEGORY_NAME) },
                 modifier = Modifier.focusRequester(focus),
             )
         },

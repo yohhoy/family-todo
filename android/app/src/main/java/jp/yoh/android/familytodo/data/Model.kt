@@ -59,6 +59,13 @@ sealed interface ViewTarget {
     data class OfCategory(val categoryId: String) : ViewTarget
 }
 
+/** 追加シートのカテゴリの初期値。カテゴリを表示中ならそのカテゴリ（設計書6章） */
+val ViewTarget.initialCategoryId: String?
+    get() = (this as? ViewTarget.OfCategory)?.categoryId
+
+/** 追加シートの割当者の初期値。「自分の担当」を表示中なら自分（設計書6章） */
+fun ViewTarget.initialAssigneeUid(myUid: String?): String? = if (this == ViewTarget.Mine) myUid else null
+
 /**
  * 完了・重要を切り替えた直後の猶予期間（設計書6章）。
  * 期間中は、切り替える前の値（sortDone など）で並べ、行をその場に残す。
@@ -116,6 +123,10 @@ data class LocalState(
     /** 選べるカテゴリ（削除中を除く） */
     val selectableCategories: List<Category>
         get() = sortedCategories.filter { !it.deleting }
+
+    /** 一覧のタブとウィジェットで選べる表示対象: すべて、自分の担当、各カテゴリ（設計書4章・5章） */
+    val viewTargets: List<ViewTarget>
+        get() = listOf(ViewTarget.All, ViewTarget.Mine) + selectableCategories.map { ViewTarget.OfCategory(it.id) }
 
     fun memberName(uid: String?): String? = when {
         uid == null -> null

@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -55,8 +54,10 @@ import jp.yoh.android.familytodo.data.TodoRow
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.Work
+import jp.yoh.android.familytodo.ui.AppColors
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.initialOf
+import jp.yoh.android.familytodo.ui.targetName
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -84,12 +85,6 @@ object Widgets {
         } catch (e: Exception) {
             Log.w("Widgets", "$what failed: ${e.javaClass.simpleName}")
         }
-    }
-
-    fun targetName(context: Context, state: LocalState, target: ViewTarget): String = when (target) {
-        ViewTarget.All -> context.getString(R.string.target_all)
-        ViewTarget.Mine -> context.getString(R.string.target_mine)
-        is ViewTarget.OfCategory -> state.categories[target.categoryId]?.name ?: context.getString(R.string.target_all)
     }
 
     val KEY_TODO_ID = ActionParameters.Key<String>("todoId")
@@ -149,7 +144,7 @@ class TodoWidget : GlanceAppWidget() {
     private fun Header(context: Context, appWidgetId: Int, state: LocalState, target: ViewTarget, status: WidgetStatus) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                Widgets.targetName(context, state, target),
+                targetName(context, state, target),
                 maxLines = 1,
                 style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp),
                 modifier = GlanceModifier.defaultWeight().clickable(
@@ -215,7 +210,7 @@ class TodoWidget : GlanceAppWidget() {
                     t.done -> GlanceTheme.colors.onSurfaceVariant
                     else -> when (Ordering.dueStatus(due, today)) {
                         DueStatus.OVERDUE -> GlanceTheme.colors.error
-                        DueStatus.TODAY -> ColorProvider(day = Color(0xFFE65100), night = Color(0xFFFFB74D))
+                        DueStatus.TODAY -> ColorProvider(day = AppColors.DueTodayLight, night = AppColors.DueTodayDark)
                         else -> GlanceTheme.colors.onSurfaceVariant
                     }
                 }
@@ -233,7 +228,7 @@ class TodoWidget : GlanceAppWidget() {
                 ImageProvider(if (t.important) R.drawable.ic_star else R.drawable.ic_star_border),
                 contentDescription = context.getString(if (t.important) R.string.important_on else R.string.important_off),
                 colorFilter = ColorFilter.tint(
-                    if (t.important) ColorProvider(day = Color(0xFFF9A825), night = Color(0xFFFFD54F)) else GlanceTheme.colors.onSurfaceVariant,
+                    if (t.important) ColorProvider(day = AppColors.StarLight, night = AppColors.StarDark) else GlanceTheme.colors.onSurfaceVariant,
                 ),
                 modifier = GlanceModifier.size(40.dp).padding(8.dp).clickable(actionRunCallback<ToggleImportantAction>(idParam)),
             )

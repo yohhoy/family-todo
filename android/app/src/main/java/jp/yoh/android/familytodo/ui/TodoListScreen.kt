@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,8 @@ import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.data.TodoGroup
 import jp.yoh.android.familytodo.data.TodoRow
 import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.data.initialAssigneeUid
+import jp.yoh.android.familytodo.data.initialCategoryId
 import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -87,8 +91,8 @@ fun TodoListScreen(
     val today = LocalDate.now()
     val now = rememberNow(state)
     val collator = remember { Ordering.titleComparator() }
-    val categories = state.selectableCategories
-    val targets: List<ViewTarget> = listOf(ViewTarget.All, ViewTarget.Mine) + categories.map { ViewTarget.OfCategory(it.id) }
+    val targets = state.viewTargets
+    val context = LocalContext.current
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     if (tabIndex >= targets.size) tabIndex = 0
     val target = targets[tabIndex]
@@ -115,22 +119,13 @@ fun TodoListScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        androidx.compose.foundation.layout.Column(Modifier.padding(padding).fillMaxSize()) {
+        Column(Modifier.padding(padding).fillMaxSize()) {
             PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 8.dp) {
                 targets.forEachIndexed { i, t ->
                     Tab(
                         selected = i == tabIndex,
                         onClick = { tabIndex = i },
-                        text = {
-                            Text(
-                                when (t) {
-                                    ViewTarget.All -> stringResource(R.string.target_all)
-                                    ViewTarget.Mine -> stringResource(R.string.target_mine)
-                                    is ViewTarget.OfCategory -> state.categories[t.categoryId]?.name.orEmpty()
-                                },
-                                maxLines = 1,
-                            )
-                        },
+                        text = { Text(targetName(context, state, t), maxLines = 1) },
                     )
                 }
             }
@@ -152,8 +147,8 @@ fun TodoListScreen(
     if (adding) {
         AddTodoSheet(
             state = state,
-            initialCategoryId = (target as? ViewTarget.OfCategory)?.categoryId,
-            initialAssigneeUid = if (target == ViewTarget.Mine) state.uid else null,
+            initialCategoryId = target.initialCategoryId,
+            initialAssigneeUid = target.initialAssigneeUid(state.uid),
             today = today,
             onAdd = vm::add,
             onDismiss = { adding = false },

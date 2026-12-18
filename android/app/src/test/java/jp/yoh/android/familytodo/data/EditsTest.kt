@@ -23,6 +23,20 @@ class EditsTest {
     }
 
     @Test
+    fun closingTheSheetWithoutChangesWritesNothing() {
+        // 編集シートは閉じたときに全項目の値を渡す（EditTodoSheet）。変わっていなければ何も書かない
+        val asShown = TodoEdit(
+            title = old.title, note = old.note, categoryId = old.categoryId,
+            assigneeUid = old.assigneeUid, clearAssignee = false,
+            dueDate = old.dueDate, clearDueDate = false, important = old.important,
+        )
+        assertTrue(asShown.changesFrom(old).isEmpty())
+        val none = old.copy(assigneeUid = null, dueDate = null)
+        val noneShown = asShown.copy(assigneeUid = null, clearAssignee = true, dueDate = null, clearDueDate = true)
+        assertTrue(noneShown.changesFrom(none).isEmpty())
+    }
+
+    @Test
     fun titleIsTrimmedCutAndNeverEmptied() {
         assertEquals(mapOf(Field.TITLE to "卵"), TodoEdit(title = "  卵 ").changesFrom(old))
         assertTrue(TodoEdit(title = "   ").changesFrom(old).isEmpty())
