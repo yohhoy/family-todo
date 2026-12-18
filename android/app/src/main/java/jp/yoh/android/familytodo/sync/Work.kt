@@ -14,7 +14,8 @@ import java.util.concurrent.TimeUnit
 
 /** WorkManager に登録する作業の名前と登録方法 */
 object Work {
-    private const val PERIODIC = "periodic-sync"
+    internal const val PERIODIC = "periodic-sync"
+    internal const val PERIODIC_REDRAW = "periodic-redraw"
     private const val SYNC_NOW = "sync-now"
     private const val NOTIFY = "notify"
     private const val GRACE = "grace-expiry"
@@ -22,10 +23,16 @@ object Work {
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** 取りこぼし対策の定期更新（1時間おき、設計書11章） */
+    /**
+     * 取りこぼし対策の定期更新（1時間おき、設計書11章）。
+     * 通信できない間は動かないので、日付の変わり目（期限の色分け、完了済みの非表示）のための描き直しは、
+     * ネットワークの条件を付けずに別に登録する（設計書8章）
+     */
     fun schedulePeriodic(context: Context) {
         val req = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS).setConstraints(online).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+        val redraw = PeriodicWorkRequestBuilder<WidgetRedrawWorker>(1, TimeUnit.HOURS).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC_REDRAW, ExistingPeriodicWorkPolicy.KEEP, redraw)
     }
 
     /** FCM を受けたら、すぐに取得を始める。sender は通知を送った端末のインストール ID */

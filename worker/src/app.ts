@@ -20,6 +20,8 @@ export interface Deps {
 
 export const DEFAULT_CATEGORY_NAME = "未分類";
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+/** カテゴリの削除で1回に移す TODO の数。Workers の呼び出し回数の上限に当たりにくいよう、まとめて移す */
+const MOVE_BATCH = 400;
 export const PURGE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 /** 招待コードの文字。読み違えやすい I・O・0・1 は使わない（32種 × 10桁 = 50ビット） */
 export const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -242,41 +244,54 @@ async function deleteCategory(request: Request, deps: Deps): Promise<Response> {
   const { fs } = deps;
   const categories = `families/${familyId}/categories`;
 
-  // 1. 確認。対象がもう無ければ、前回の呼び出しで削除まで済んでいる
-  const target = await fs.get(`${categories}/${categoryId}`);
-  if (!target) return json({ ok: true, alreadyDeleted: true });
-  const dest = await fs.get(`${categories}/${moveTo}`);
-  if (!dest || dest.data.deleting === true) throw new HttpError(400, "invalid_destination");
+  /** 移動先が存在し、削除中でないことを確かめる。トランザクション内で読むので、書き込むまでに変わればやり直しになる */
+  const requireDestination = async (tx: string) => {
+    const dest = await fs.get(`${categories}/${moveTo}`, tx);
+    if (!dest || dest.data.deleting === true) throw new HttpError(400, "invalid_destination");
+  };
 
-  // 2. 削除中の印。以後、ルールによりこのカテゴリへの追加・移動は拒否される。
-  //    途中で失敗しても、どの端末も次の取得で「削除を再開」を出せるよう、changedAt も進める
-  if (target.data.deleting !== true) {
-    await fs.commit([
-      fs.update(`${categories}/${categoryId}`, [
-        [["deleting"], true],
-        [["updatedAt"], SERVER_TIME],
-      ]),
-      fs.update(`families/${familyId}`, [[["changedAt"], SERVER_TIME]]),
-    ]);
-  }
+  // 1と2は1つのトランザクションで行う。2人が互いのカテゴリを移動先にして同時に削除しても、片方だけが通る
+  const found = await fs.runTransaction(async (tx) => {
+    // 1. 確認。対象がもう無ければ、前回の呼び出しで削除まで済んでいる
+    const target = await fs.get(`${categories}/${categoryId}`, tx);
+    if (!target) return { writes: [], result: false };
+    await requireDestination(tx);
+    // 2. 削除中の印。以後、ルールによりこのカテゴリへの追加・移動は拒否される。
+    //    途中で失敗しても、どの端末も次の取得で「削除を再開」を出せるよう、changedAt も進める
+    const writes =
+      target.data.deleting === true
+        ? []
+        : [
+            fs.update(`${categories}/${categoryId}`, [
+              [["deleting"], true],
+              [["updatedAt"], SERVER_TIME],
+            ]),
+            fs.update(`families/${familyId}`, [[["changedAt"], SERVER_TIME]]),
+          ];
+    return { writes, result: true };
+  });
+  if (!found) return json({ ok: true, alreadyDeleted: true });
 
-  // 3. 完了済み・削除済みも含め、すべての TODO を移動先へ。updatedAt も更新して差分取得に載せる
+  // 3. 完了済み・削除済みも含め、すべての TODO を移動先へ。updatedAt も更新して差分取得に載せる。
+  //    途中で移動先も削除され始めたら止める（消えたカテゴリに TODO を残さない）。別の移動先を選べば再開できる
   for (;;) {
     const todos = await fs.runQuery(`families/${familyId}`, {
       from: [{ collectionId: "todos" }],
       where: fieldFilter("categoryId", "EQUAL", categoryId),
       select: { fields: [{ fieldPath: "categoryId" }] },
-      limit: 200,
+      limit: MOVE_BATCH,
     });
     if (todos.length === 0) break;
-    await fs.commit(
-      todos.map((t) =>
+    await fs.runTransaction(async (tx) => {
+      await requireDestination(tx);
+      const writes = todos.map((t) =>
         fs.update(t.path, [
           [["categoryId"], moveTo],
           [["updatedAt"], SERVER_TIME],
         ]),
-      ),
-    );
+      );
+      return { writes, result: null };
+    });
   }
 
   // 4. カテゴリを消し、changedAt を更新してから通知する

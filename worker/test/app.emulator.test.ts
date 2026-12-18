@@ -242,6 +242,62 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect(await changedAt()).toBeGreaterThan(before);
   });
 
+  it("stops moving todos when the destination starts being deleted", async () => {
+    const familyId = await createFamily();
+    const cats = `families/${familyId}/categories`;
+    const todo = `families/${familyId}/todos/a`;
+    await fs.commit([
+      fs.set(`${cats}/x`, { name: "X", order: 1, deleting: false }),
+      fs.set(`${cats}/y`, { name: "Y", order: 2, deleting: false }),
+      fs.set(`${cats}/z`, { name: "Z", order: 3, deleting: false }),
+      fs.set(todo, { categoryId: "x", title: "t" }),
+    ]);
+    // X を Y へ移そうとしている最中に、ほかの人が Y を Z へ移して削除し終える
+    const slow = new Firestore(PROJECT, async () => "owner", `http://${HOST}/v1`);
+    const runQuery = slow.runQuery.bind(slow);
+    const plain = deps;
+    slow.runQuery = async (...args) => {
+      const found = await runQuery(...args);
+      const interrupted = deps;
+      deps = plain;
+      expect((await call("/categories/delete", "alice", { categoryId: "y", moveToCategoryId: "z" })).body).toEqual({ ok: true });
+      deps = interrupted;
+      return found;
+    };
+    deps = { ...deps, fs: slow };
+    expect((await call("/categories/delete", "alice", { categoryId: "x", moveToCategoryId: "y" })).body).toEqual({
+      error: "invalid_destination",
+    });
+    // TODO は消えた Y に移らず、X は削除中のまま残るので、別の移動先で再開できる
+    expect((await fs.get(todo))?.data.categoryId).toBe("x");
+    expect((await fs.get(`${cats}/x`))?.data.deleting).toBe(true);
+    deps = plain;
+    expect((await call("/categories/delete", "alice", { categoryId: "x", moveToCategoryId: "z" })).body).toEqual({ ok: true });
+    expect((await fs.get(todo))?.data.categoryId).toBe("z");
+  });
+
+  // エミュレータは競合したトランザクションを待たせることがあるので、時間に余裕を持たせる
+  it("lets only one of two categories be deleted into each other", { timeout: 60_000 }, async () => {
+    const familyId = await createFamily();
+    const cats = `families/${familyId}/categories`;
+    const initial = (await fs.listIds(cats))[0]!;
+    await fs.commit([
+      fs.set(`${cats}/x`, { name: "X", order: 1, deleting: false }),
+      fs.set(`families/${familyId}/todos/a`, { categoryId: initial, title: "a" }),
+      fs.set(`families/${familyId}/todos/b`, { categoryId: "x", title: "b" }),
+    ]);
+    const results = await Promise.all([
+      call("/categories/delete", "alice", { categoryId: "x", moveToCategoryId: initial }),
+      call("/categories/delete", "alice", { categoryId: initial, moveToCategoryId: "x" }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    // カテゴリは1つ残り、TODO はすべてそこにある
+    const rest = await fs.listIds(cats);
+    expect(rest).toHaveLength(1);
+    const todos = await fs.runQuery(`families/${familyId}`, { from: [{ collectionId: "todos" }] });
+    expect(todos.map((t) => t.data.categoryId)).toEqual([rest[0], rest[0]]);
+  });
+
   /** TODO を n 件まとめて作る（1回の書き込みは400件まで） */
   async function createTodos(familyId: string, n: number, data: Record<string, unknown>) {
     const writes = Array.from({ length: n }, (_, i) => fs.set(`families/${familyId}/todos/many${i}`, data));
@@ -252,7 +308,7 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     const familyId = await createFamily();
     const cats = `families/${familyId}/categories`;
     await fs.commit([fs.set(`${cats}/shop`, { name: "買い物", order: 1 }), fs.set(`${cats}/home`, { name: "家", order: 2 })]);
-    await createTodos(familyId, 401, { categoryId: "shop", title: "t" }); // 200件ずつ移すので3回に分かれる
+    await createTodos(familyId, 401, { categoryId: "shop", title: "t" }); // 400件ずつ移すので2回に分かれる
     expect((await call("/categories/delete", "alice", { categoryId: "shop", moveToCategoryId: "home" })).body).toEqual({ ok: true });
     const todos = await fs.runQuery(`families/${familyId}`, { from: [{ collectionId: "todos" }] });
     expect(todos).toHaveLength(401);

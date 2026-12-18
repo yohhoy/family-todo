@@ -114,6 +114,14 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 }
 
+/** 端末内のデータだけでウィジェットを描き直す（1時間おき。オフラインでも日付の変わり目を反映する） */
+class WidgetRedrawWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        Widgets.updateAll(applicationContext)
+        return Result.success()
+    }
+}
+
 /** 猶予期間が過ぎた TODO を並べ直すため、ウィジェットを描き直す */
 class GraceExpiryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
