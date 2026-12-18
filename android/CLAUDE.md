@@ -2,8 +2,8 @@
 
 Android 17（API 37）以降専用のアプリとウィジェット。Compose と Glance を使う。環境の準備とテストの動かし方は `docs/development.md`。
 
-- コマンドは `./gradlew testDebugUnitTest lintDebug assembleDebug`
-- `JAVA_HOME` が無いと Gradle が動かない。`local.properties` が無いときは `ANDROID_HOME` も要る
+- 確かめるときは `scripts/check.sh`（ルートの CLAUDE.md の「確かめ方」）。Gradle を直接使うときは `JAVA_HOME` と、`local.properties` が無ければ `ANDROID_HOME` が要る
+- 画面を変えたら `scripts/screenshots.sh` で撮り、目で確かめる。E2E とスクリーンショットの画面操作は `androidTest/.../e2e/AppDriver.kt` にまとめてある
 
 ## 作り方
 

@@ -2,8 +2,8 @@
 
 Cloudflare Worker `family-todo-workers`（設計書12章）。テストの動かし方は `docs/development.md`。
 
-- コマンドは `npm run typecheck`、`npm test`、`npm run test:emulator`
-- `npm test` は結合テストを飛ばしても成功と表示する。エンドポイントを変えたら、`npm run test:emulator` も必ず動かす
+- 確かめるときは `scripts/check.sh`（ルートの CLAUDE.md の「確かめ方」）
+- `npm test` だけでは結合テストが飛ばされ、それでも成功と表示される。エンドポイントを変えたら `scripts/check.sh full` で結合テストも流す
 
 ## 作り方
 
