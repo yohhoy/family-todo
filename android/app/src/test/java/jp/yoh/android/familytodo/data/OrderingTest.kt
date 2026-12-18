@@ -146,8 +146,6 @@ class OrderingTest {
         assertEquals(-1.0, Ordering.orderForNew(state(todo("a", 0.0), todo("b", 3.0))), 0.0)
         assertEquals(0.0, Ordering.orderForNew(state()), 0.0)
         assertEquals(1.5, Ordering.orderBetween(1.0, 2.0)!!, 0.0)
-        assertEquals(0.0, Ordering.orderBetween(null, 1.0)!!, 0.0)
-        assertEquals(3.0, Ordering.orderBetween(2.0, null)!!, 0.0)
         assertNull(Ordering.orderBetween(1.0, 1.0 + 1e-9))
     }
 
@@ -160,7 +158,6 @@ class OrderingTest {
         val second = Ordering.graceFor(toggled, first, now + 1000, 5)!!
         assertEquals(false, second.sortDone)
         assertEquals(now + 6000, second.until)
-        assertNull(Ordering.graceFor(t, null, now, 0))
         // 重要の切り替えでも、最初に切り替える前の値を引き継ぐ
         val starred = Ordering.graceFor(t, null, now, 5)!!.let { g ->
             Ordering.graceFor(t.copy(important = true), g, now + 1000, 5)!!

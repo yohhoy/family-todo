@@ -67,6 +67,11 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
 
   it("rejects missing or invalid tokens, unknown paths and GET", async () => {
     expect((await call("/notify", null)).status).toBe(401);
+    const withAuth = (authorization: string) =>
+      handleRequest(new Request("https://worker.test/notify", { method: "POST", headers: { authorization } }), deps);
+    expect((await withAuth("Bearer token-nobody")).status).toBe(401); // 検証で null になるトークン
+    expect((await withAuth("Basic abc")).status).toBe(401);
+    expect((await withAuth("Bearer")).status).toBe(401);
     expect((await call("/nope", "alice")).status).toBe(404);
     const res = await handleRequest(new Request("https://worker.test/notify"), deps);
     expect(res.status).toBe(405);
@@ -204,10 +209,13 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
       fs.set(`${todos}/old`, { deleted: true, deletedAt: new Date(now.getTime() - 31 * day) }),
       fs.set(`${todos}/recent`, { deleted: true, deletedAt: new Date(now.getTime() - 29 * day) }),
       fs.set(`${todos}/alive`, { deleted: false, deletedAt: null }),
+      // deletedAt が古くても、削除の印が無ければ消さない（削除の直前に deleted を確かめる、設計書12章）
+      fs.set(`${todos}/unmarked`, { deleted: false, deletedAt: new Date(now.getTime() - 31 * day) }),
     ]);
     expect(await purgeDeletedTodos(deps)).toBe(1);
     expect(await fs.get(`${todos}/old`)).toBeNull();
     expect(await fs.get(`${todos}/recent`)).not.toBeNull();
     expect(await fs.get(`${todos}/alive`)).not.toBeNull();
+    expect(await fs.get(`${todos}/unmarked`)).not.toBeNull();
   });
 });

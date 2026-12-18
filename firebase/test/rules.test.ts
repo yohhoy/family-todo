@@ -156,7 +156,7 @@ describe("todos", () => {
     await assertSucceeds(create({ title: "あ".repeat(50), note: "い".repeat(200), assigneeUid: "bob", dueDate: "2026-12-31", important: true }));
   });
 
-  it("edits only the changed fields", async () => {
+  it("accepts partial updates of valid values", async () => {
     const db = as("bob");
     await assertSucceeds(updateDoc(doc(db, `families/${F}/todos/t1`), { title: "豆乳を買う", updatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(db, `families/${F}/todos/t1`), { important: true, updatedAt: serverTimestamp() }));
@@ -164,6 +164,19 @@ describe("todos", () => {
     await assertFails(updateDoc(doc(db, `families/${F}/todos/t1`), { title: "x" })); // updatedAt なし
     await assertFails(updateDoc(doc(db, `families/${F}/todos/t1`), { categoryId: "gone", updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(db, `families/${F}/todos/t1`), { createdBy: "bob", updatedAt: serverTimestamp() }));
+  });
+
+  it("rejects updates with values of the wrong kind or an outsider as assignee", async () => {
+    const ref = doc(as("bob"), `families/${F}/todos/t1`);
+    const upd = (v: Record<string, unknown>) => updateDoc(ref, { ...v, updatedAt: serverTimestamp() });
+    await assertSucceeds(upd({ assigneeUid: "alice" }));
+    await assertFails(upd({ assigneeUid: "eve" })); // 家族の外の人
+    await assertFails(upd({ important: "yes" }));
+    await assertFails(upd({ order: "1" }));
+    await assertFails(upd({ dueDate: "2026/12/24" }));
+    await assertFails(upd({ title: "" }));
+    await assertFails(upd({ note: "あ".repeat(201) }));
+    await assertFails(upd({ unknownField: 1 }));
   });
 
   it("completes as yourself with the server time, and can undo", async () => {

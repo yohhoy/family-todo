@@ -62,6 +62,8 @@ describe("verifyIdToken", () => {
     ["wrong issuer", { iss: "https://securetoken.google.com/other" }],
     ["issued in the future", { iat: sec + 3600 }],
     ["empty subject", { sub: "" }],
+    ["subject longer than 128", { sub: "a".repeat(129) }],
+    ["signed in in the future", { auth_time: sec + 3600 }],
   ])("rejects a token: %s", async (_, override) => {
     const t = await sign(pair.privateKey, { alg: "RS256", kid: "k1" }, { ...claims, ...override });
     expect(await verifyIdToken(t, PROJECT, fetcher, now)).toBeNull();
@@ -71,6 +73,25 @@ describe("verifyIdToken", () => {
     const other = await makeKey();
     const t = await sign(other.privateKey, { alg: "RS256", kid: "k1" }, claims);
     expect(await verifyIdToken(t, PROJECT, fetcher, now)).toBeNull();
+  });
+
+  it("fetches the keys again when an unknown kid arrives (key rotation)", async () => {
+    const next = await makeKey();
+    const jwk1 = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    const jwk2 = await crypto.subtle.exportKey("jwk", next.publicKey);
+    let calls = 0;
+    const rotating = (async () => {
+      calls++;
+      const keys = calls === 1 ? [{ ...jwk1, kid: "k1" }] : [{ ...jwk1, kid: "k1" }, { ...jwk2, kid: "k2" }];
+      return new Response(JSON.stringify({ keys }), { headers: { "cache-control": "public, max-age=3600" } });
+    }) as typeof fetch;
+    expect(await verifyIdToken(await sign(pair.privateKey, { alg: "RS256", kid: "k1" }, claims), PROJECT, rotating, now)).not.toBeNull();
+    // 知っている鍵の間は取り直さない
+    expect(await verifyIdToken(await sign(pair.privateKey, { alg: "RS256", kid: "k1" }, claims), PROJECT, rotating, now)).not.toBeNull();
+    expect(calls).toBe(1);
+    // 入れ替え後の鍵で署名されたトークンが来たら、取り直して受け付ける
+    expect(await verifyIdToken(await sign(next.privateKey, { alg: "RS256", kid: "k2" }, claims), PROJECT, rotating, now)).not.toBeNull();
+    expect(calls).toBe(2);
   });
 
   it("rejects an unknown kid and alg none", async () => {
