@@ -210,11 +210,20 @@ data class Fetched(
 /** 読んだ内容を端末内に取り込む */
 fun LocalState.merged(f: Fetched, now: Long): LocalState {
     val merged = if (f.full) {
-        f.todos.filter { !it.deleted }.associateBy { it.id }
+        f.todos.filter { !it.deleted }.associateBy { it.id }.toMutableMap()
     } else {
         val m = todos.toMutableMap()
         for (t in f.todos) if (t.deleted) m.remove(t.id) else m[t.id] = t
         m
+    }
+    // 未送信の操作がある TODO は、自分が変えた項目を端末内の値のまま残す。決着は送信後の突き合わせで付ける（設計書11章）
+    for ((id, fields) in pending) {
+        if (Field.DELETED in fields) {
+            merged.remove(id)
+            continue
+        }
+        val local = todos[id] ?: continue
+        merged[id] = merged[id]?.withFieldsOf(local, fields) ?: local
     }
     val cursor = maxOf(f.todos.maxOfOrNull { it.updatedAt } ?: 0L, if (f.full) 0L else cursor ?: 0L)
         .takeIf { it > 0 } ?: f.changedAt
@@ -233,4 +242,23 @@ fun LocalState.merged(f: Fetched, now: Long): LocalState {
         categories = f.categories,
         settings = settings.copy(widgetTargets = widgetTargets),
     ).pruned(now)
+}
+
+/** fields に挙げた項目だけを local の値にする */
+private fun TodoItem.withFieldsOf(local: TodoItem, fields: Set<String>): TodoItem {
+    var t = this
+    for (field in fields) {
+        t = when (field) {
+            Field.TITLE -> t.copy(title = local.title)
+            Field.NOTE -> t.copy(note = local.note)
+            Field.CATEGORY_ID -> t.copy(categoryId = local.categoryId)
+            Field.DONE -> t.copy(done = local.done, doneBy = local.doneBy, doneAt = local.doneAt)
+            Field.ASSIGNEE -> t.copy(assigneeUid = local.assigneeUid)
+            Field.DUE_DATE -> t.copy(dueDate = local.dueDate)
+            Field.IMPORTANT -> t.copy(important = local.important)
+            Field.ORDER -> t.copy(order = local.order)
+            else -> t
+        }
+    }
+    return t
 }

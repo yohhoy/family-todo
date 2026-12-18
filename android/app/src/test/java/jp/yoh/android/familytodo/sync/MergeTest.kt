@@ -2,6 +2,7 @@ package jp.yoh.android.familytodo.sync
 
 import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.DeviceSettings
+import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.data.TodoItem
@@ -148,5 +149,57 @@ class MergeTest {
         assertSame(mine, mine.forUser("me"))
         val other = mine.forUser("someone")
         assertEquals(LocalState(uid = "someone", settings = settings), other)
+    }
+
+    // ----- 未送信の操作がある TODO（設計書11章「差分取得」） -----
+
+    @Test
+    fun unsentFieldsKeepTheLocalValueAndOthersTakeTheServer() {
+        val mine = before.copy(
+            todos = mapOf("b" to todo("b", 100, title = "自分の題名").copy(done = true, doneBy = "me", doneAt = now)),
+            pending = mapOf("b" to setOf(Field.TITLE, Field.DONE)),
+        )
+        val server = todo("b", 120, title = "古い題名").copy(note = "パパのメモ")
+        for (full in listOf(false, true)) {
+            val t = mine.merged(fetched(listOf(server), full = full), now).todos.getValue("b")
+            assertEquals("自分の題名", t.title)
+            assertTrue(t.done)
+            assertEquals("me", t.doneBy)
+            assertEquals("パパのメモ", t.note) // 自分が変えていない項目はサーバーの内容
+            assertEquals(120L, t.updatedAt)
+        }
+    }
+
+    @Test
+    fun unsentNewTodoIsKeptOnAFullFetch() {
+        // 自分が追加して、まだサーバーに届いていない TODO
+        val mine = before.copy(todos = before.todos + ("new" to todo("new", 0)), pending = mapOf("new" to setOf(Field.TITLE)))
+        val s = mine.merged(fetched(listOf(todo("a", 50)), full = true), now)
+        assertEquals(setOf("a", "new"), s.todos.keys)
+    }
+
+    @Test
+    fun unsentTodoIsKeptEvenIfDeletedOnTheServer() {
+        // 決着は送信後の突き合わせで付ける（そこで「保存できませんでした」を出す）
+        val mine = before.copy(pending = mapOf("b" to setOf(Field.IMPORTANT)))
+        val s = mine.merged(fetched(listOf(todo("b", 120, deleted = true)), full = false), now)
+        assertTrue("b" in s.todos)
+    }
+
+    @Test
+    fun todoIDeletedDoesNotComeBack() {
+        // 削除は端末内から先に除いてある。サーバーにまだ届いていなければ、取得で返ってくる
+        val mine = before.copy(todos = before.todos - "b", pending = mapOf("b" to setOf(Field.DELETED)))
+        for (full in listOf(false, true)) {
+            val s = mine.merged(fetched(listOf(todo("b", 120)), full = full), now)
+            assertFalse(full.toString(), "b" in s.todos)
+        }
+    }
+
+    @Test
+    fun todosWithoutUnsentChangesStillFollowTheServer() {
+        val mine = before.copy(pending = mapOf("a" to setOf(Field.TITLE)))
+        val s = mine.merged(fetched(listOf(todo("b", 120, title = "b2")), full = false), now)
+        assertEquals("b2", s.todos.getValue("b").title)
     }
 }
