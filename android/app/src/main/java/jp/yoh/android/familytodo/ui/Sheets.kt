@@ -1,5 +1,6 @@
 package jp.yoh.android.familytodo.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -57,7 +60,9 @@ import jp.yoh.android.familytodo.data.NewTodo
 import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.changedSince
+import jp.yoh.android.familytodo.data.changesFrom
 import jp.yoh.android.familytodo.data.limit
+import jp.yoh.android.familytodo.data.withChanges
 import kotlinx.serialization.json.Json
 
 /** 途中の高さで止めず、開くと全体を出すシート */
@@ -161,7 +166,7 @@ private val TodoItemSaver = Saver<TodoItem, String>(
 )
 
 /**
- * 編集シート（設計書3章）。保存ボタンは置かず、シートを閉じると変更を自動で保存する。下部に「削除」。
+ * 編集シート（設計書3章）。保存ボタンは置かず、シートを閉じるか離れると変更を自動で保存する。下部に「削除」。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,7 +179,7 @@ fun EditTodoSheet(
     onDismiss: () -> Unit,
 ) {
     // 開いたときの内容。開いている間に家族の変更が届くと todo は変わるので、保存のときはこれと比べる
-    val opened = rememberSaveable(todo.id, saver = TodoItemSaver) { todo }
+    var opened by rememberSaveable(todo.id, stateSaver = TodoItemSaver) { mutableStateOf(todo) }
     var title by rememberSaveable(todo.id) { mutableStateOf(todo.title) }
     var note by rememberSaveable(todo.id) { mutableStateOf(todo.note) }
     var categoryId by rememberSaveable(todo.id) { mutableStateOf<String?>(todo.categoryId) }
@@ -183,21 +188,40 @@ fun EditTodoSheet(
     var important by rememberSaveable(todo.id) { mutableStateOf(todo.important) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    fun saveAndClose() {
+    var closed by remember { mutableStateOf(false) }
+
+    fun save() {
         // シートで変えた項目だけを渡す
-        onSave(
-            TodoEdit(
-                title = title,
-                note = note,
-                categoryId = categoryId,
-                assigneeUid = assignee,
-                clearAssignee = assignee == null,
-                dueDate = due,
-                clearDueDate = due == null,
-                important = important,
-            ).changedSince(opened),
-        )
+        val edit = TodoEdit(
+            title = title,
+            note = note,
+            categoryId = categoryId,
+            assigneeUid = assignee,
+            clearAssignee = assignee == null,
+            dueDate = due,
+            clearDueDate = due == null,
+            important = important,
+        ).changedSince(opened)
+        onSave(edit)
+        // 離れて戻ったあとに閉じるときは、ここからの変更だけを保存する
+        opened = opened.withChanges(edit.changesFrom(opened), opened.updatedAt)
+    }
+
+    fun close() {
+        closed = true
         onDismiss()
+    }
+
+    fun saveAndClose() {
+        save()
+        close()
+    }
+
+    // ホームに戻るなどでシートを離れたら、閉じなくても保存する（設計書3章）。
+    // ウィジェットから開いたシートは最近のアプリに出ず、戻れないため。画面の回転では保存しない
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (!closed && activity?.isChangingConfigurations != true) save()
     }
 
     ModalBottomSheet(onDismissRequest = ::saveAndClose, sheetState = rememberFullSheetState()) {
@@ -241,7 +265,7 @@ fun EditTodoSheet(
                 TextButton(onClick = {
                     confirmDelete = false
                     onDelete()
-                    onDismiss()
+                    close()
                 }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },

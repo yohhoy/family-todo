@@ -68,6 +68,20 @@ class FamilyTodoE2ETest {
         }
     }
 
+    /** 編集シートを閉じずにホームへ戻っても、変更は保存される（設計書3章） */
+    @Test
+    fun leavingTheSheetSavesTheEdit() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            addTodo("Buy milk")
+            compose.onNode(row("Buy milk")).performClick()
+            compose.waitUntil(5_000) { exists(hasText(s(R.string.note_hint)) and hasSetTextAction()) }
+            compose.onNode(hasText(s(R.string.note_hint)) and hasSetTextAction()).performTextInput("2 bottles")
+            device.pressHome()
+            Backend.await(what = "メモの保存") { todoByTitle(familyId, "Buy milk")?.takeIf { it["note"] == "2 bottles" } }
+        }
+    }
+
     /** TODO の追加、完了と重要（猶予期間、サーバーへの書き込み）、編集、削除 */
     @Test
     fun todoLifecycle() {
