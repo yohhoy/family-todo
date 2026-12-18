@@ -19,8 +19,8 @@ fun LocalState.withTodo(todo: TodoItem, changed: Collection<String>): LocalState
  */
 fun TodoEdit.changesFrom(old: TodoItem): Map<String, Any?> {
     val changes = LinkedHashMap<String, Any?>()
-    title?.trim()?.take(Limits.TITLE)?.takeIf { it.isNotEmpty() && it != old.title }?.let { changes[Field.TITLE] = it }
-    note?.take(Limits.NOTE)?.takeIf { it != old.note }?.let { changes[Field.NOTE] = it }
+    title?.trim()?.limit(Limits.TITLE)?.takeIf { it.isNotEmpty() && it != old.title }?.let { changes[Field.TITLE] = it }
+    note?.limit(Limits.NOTE)?.takeIf { it != old.note }?.let { changes[Field.NOTE] = it }
     categoryId?.takeIf { it != old.categoryId }?.let { changes[Field.CATEGORY_ID] = it }
     when {
         clearAssignee && old.assigneeUid != null -> changes[Field.ASSIGNEE] = null

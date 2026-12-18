@@ -45,6 +45,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import jp.yoh.android.familytodo.data.Limits
+import jp.yoh.android.familytodo.data.limit
 
 /** 端末のライト・ダーク設定に合わせて切り替える（設計書7章）。配色は未決事項のため、当面は端末の壁紙に合わせた色を使う */
 @Composable
@@ -72,6 +73,10 @@ fun dueColor(status: DueStatus): Color = when (status) {
     DueStatus.TODAY -> if (isSystemInDarkTheme()) AppColors.DueTodayDark else AppColors.DueTodayLight
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
+
+/** 重要の星（ウィジェットと同じ色） */
+@Composable
+private fun starColor(): Color = if (isSystemInDarkTheme()) AppColors.StarDark else AppColors.StarLight
 
 /** 表示対象の名前（タブ、ウィジェットの見出し、表示対象の選択で使う） */
 fun targetName(context: Context, state: LocalState, target: ViewTarget): String = when (target) {
@@ -166,7 +171,7 @@ fun TodoRowView(
             Icon(
                 painterResource(if (todo.important) R.drawable.ic_star else R.drawable.ic_star_border),
                 contentDescription = stringResource(if (todo.important) R.string.important_on else R.string.important_off),
-                tint = if (todo.important) AppColors.StarLight else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (todo.important) starColor() else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

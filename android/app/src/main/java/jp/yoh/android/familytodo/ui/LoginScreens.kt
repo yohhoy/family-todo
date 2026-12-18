@@ -35,6 +35,7 @@ import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.limit
 
 // ログイン、家族の作成と参加（設計書3章）
 

@@ -55,9 +55,7 @@ import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.NewTodo
 import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
-
-/** 上限を超える入力は受け付けない（残りの文字数を表示、設計書3章） */
-fun String.limit(max: Int): String = take(max)
+import jp.yoh.android.familytodo.data.limit
 
 /** 途中の高さで止めず、開くと全体を出すシート */
 @OptIn(ExperimentalMaterial3Api::class)

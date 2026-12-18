@@ -51,6 +51,7 @@ import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.Invite
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.limit
 import kotlin.math.roundToInt
 
 /**
@@ -199,8 +200,8 @@ private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit
             OutlinedTextField(
                 value = field,
                 onValueChange = { v ->
-                    field = if (v.text.length <= Limits.CATEGORY_NAME) v
-                    else v.copy(text = v.text.limit(Limits.CATEGORY_NAME), selection = TextRange(Limits.CATEGORY_NAME))
+                    val text = v.text.limit(Limits.CATEGORY_NAME)
+                    field = if (text == v.text) v else v.copy(text = text, selection = TextRange(text.length))
                 },
                 label = { Text(stringResource(R.string.category_name)) },
                 singleLine = true,

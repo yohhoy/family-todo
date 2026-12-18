@@ -53,6 +53,22 @@ class EditsTest {
     }
 
     @Test
+    fun emojiAcrossTheLimitIsDroppedWhole() {
+        // 絵文字は2文字分に数える。上限をまたぐときに半分だけ残すと、壊れた文字になる
+        val a = "あ".repeat(9)
+        assertEquals(a, "$a🛒".limit(10))
+        assertEquals("$a🛒", "$a🛒い".limit(11))
+        assertEquals("", "🛒".limit(1))
+        assertEquals("あ", "あ".limit(10))
+        val title = "あ".repeat(Limits.TITLE - 1)
+        val note = "い".repeat(Limits.NOTE - 1)
+        assertEquals(
+            mapOf(Field.TITLE to title, Field.NOTE to note),
+            TodoEdit(title = "$title🛒", note = "$note🛒").changesFrom(old),
+        )
+    }
+
+    @Test
     fun assigneeAndDueDateCanBeSetOrCleared() {
         assertEquals(mapOf(Field.ASSIGNEE to "me"), TodoEdit(assigneeUid = "me").changesFrom(old))
         val cleared = TodoEdit(clearAssignee = true, clearDueDate = true).changesFrom(old)

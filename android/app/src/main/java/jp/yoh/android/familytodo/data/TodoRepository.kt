@@ -71,7 +71,7 @@ class TodoRepository(
 
     suspend fun addTodo(input: NewTodo): String {
         val (uid, familyId) = session()
-        val title = input.title.trim().take(Limits.TITLE)
+        val title = input.title.trim().limit(Limits.TITLE)
         require(title.isNotEmpty())
         val ref = Refs.todos(db(), familyId).document()
         val now = clock()
@@ -194,7 +194,7 @@ class TodoRepository(
 
     suspend fun addCategory(name: String) {
         val (uid, familyId, s) = session()
-        val trimmed = name.trim().take(Limits.CATEGORY_NAME)
+        val trimmed = name.trim().limit(Limits.CATEGORY_NAME)
         require(trimmed.isNotEmpty())
         val ref = Refs.categories(db(), familyId).document()
         val order = (s.categories.values.maxOfOrNull { it.order } ?: -1.0) + 1.0
@@ -217,7 +217,7 @@ class TodoRepository(
 
     suspend fun renameCategory(id: String, name: String) {
         val (_, familyId, s) = session()
-        val trimmed = name.trim().take(Limits.CATEGORY_NAME)
+        val trimmed = name.trim().limit(Limits.CATEGORY_NAME)
         val c = s.categories[id] ?: return
         if (trimmed.isEmpty() || trimmed == c.name || c.deleting) return
         store.update { it.copy(categories = it.categories + (id to c.copy(name = trimmed))) }
@@ -249,7 +249,7 @@ class TodoRepository(
 
     suspend fun changeNickname(name: String) {
         val (uid, familyId, s) = session()
-        val trimmed = name.trim().take(Limits.NICKNAME)
+        val trimmed = name.trim().limit(Limits.NICKNAME)
         if (trimmed.isEmpty() || s.memberNames[uid] == trimmed) return
         store.update { it.copy(memberNames = it.memberNames + (uid to trimmed)) }
         val firestore = db()

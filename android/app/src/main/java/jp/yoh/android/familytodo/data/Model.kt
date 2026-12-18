@@ -12,6 +12,12 @@ object Limits {
     const val DEFAULT_GRACE_SECONDS = 5
 }
 
+/** 上限を超える入力は受け付けない（設計書3章）。上限をまたぐ絵文字は、半分に切ると壊れた文字になるので丸ごと落とす */
+fun String.limit(max: Int): String {
+    val cut = take(max)
+    return if (cut.length < length && cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
+}
+
 /** Firestore の families/{familyId}/todos/{todoId}（設計書13章）。時刻はエポックミリ秒 */
 @Serializable
 data class TodoItem(
