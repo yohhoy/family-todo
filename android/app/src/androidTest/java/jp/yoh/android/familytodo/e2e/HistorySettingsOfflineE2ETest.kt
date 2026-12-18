@@ -2,23 +2,25 @@ package jp.yoh.android.familytodo.e2e
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.google.firebase.firestore.FirebaseFirestore
+import java.time.Duration
+import java.time.Instant
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.graph
-import jp.yoh.android.familytodo.isOnline
+import jp.yoh.android.familytodo.ui.AppViewModel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,8 +49,7 @@ class HistorySettingsOfflineE2ETest {
     @After
     fun backOnline() {
         if (!BuildConfig.USE_FIREBASE_EMULATORS) return
-        app.device.executeShellCommand("cmd connectivity airplane-mode disable")
-        runBlocking { FirebaseFirestore.getInstance().enableNetwork().await() }
+        app.goOnline()
     }
 
     /** 完了した TODO は、完了者と日時を付けて履歴に出る（設計書3章） */
@@ -114,10 +115,7 @@ class HistorySettingsOfflineE2ETest {
             val papa = Backend.signUp("papa@example.com")
             Backend.worker("/join", papa, JSONObject().put("code", code).put("nickname", "パパ"))
 
-            // オフラインにする（端末の接続と、Firestore の通信の両方）
-            device.executeShellCommand("cmd connectivity airplane-mode enable")
-            runBlocking { FirebaseFirestore.getInstance().disableNetwork().await() }
-            compose.waitUntil(10_000) { !context.isOnline() }
+            goOffline()
 
             compose.onNodeWithContentDescription(s(R.string.refresh)).performClick()
             // 実行中の取得（起動時のトピック登録待ちなど）が終わるまで待たされることがある
@@ -130,12 +128,98 @@ class HistorySettingsOfflineE2ETest {
             Backend.markDeletedAs(papa, familyId, milkId)
 
             // つながったら送られ、削除済みの TODO への操作は端末から消える
-            device.executeShellCommand("cmd connectivity airplane-mode disable")
-            runBlocking { FirebaseFirestore.getInstance().enableNetwork().await() }
+            val toasts = collectToasts()
+            goOnline()
             Backend.await(timeoutMs = 30_000, what = "Bread の送信") { todoId(familyId, "Bread") }
             compose.waitUntil(40_000) { !exists(row("Milk")) }
             assertTrue(exists(row("Bread")))
             assertEquals(true, Backend.get("families/$familyId/todos/$milkId")?.get("deleted"))
+            compose.waitUntil(5_000) { s(R.string.save_failed) in toasts }
+        }
+    }
+
+    /** オフラインの間に家族が削除したカテゴリの名前を変えていたら、「保存できませんでした」を出して取り除く（設計書8章・11章） */
+    @Test
+    fun renamingACategoryDeletedMeanwhileIsReported() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val defaultId = Backend.list("families/$familyId/categories").keys.single()
+            val papa = addFamilyMember("パパ")
+            Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
+            tapRefresh()
+            compose.waitUntil(30_000) { exists(tab("School")) }
+
+            goOffline()
+            openSettings()
+            categoryButton(R.string.category_rename, "School").performClick()
+            compose.waitUntil(5_000) { exists(hasSetTextAction()) }
+            compose.onNode(hasSetTextAction()).performTextReplacement("Music")
+            compose.onNodeWithText(s(R.string.ok)).performClick()
+            compose.waitUntil(5_000) { exists(hasText("Music")) }
+            Backend.worker(
+                "/categories/delete", papa,
+                JSONObject().put("categoryId", "school").put("moveToCategoryId", defaultId),
+            )
+
+            val toasts = collectToasts()
+            goOnline()
+            compose.waitUntil(60_000) { s(R.string.save_failed) in toasts }
+            compose.waitUntil(5_000) { !exists(hasText("Music")) && !exists(hasText("School")) }
+            assertEquals(setOf(defaultId), Backend.list("families/$familyId/categories").keys)
+        }
+    }
+
+    /** 前の日に完了した TODO は一覧から消え、履歴には残る（設計書6章） */
+    @Test
+    fun todosCompletedYesterdayMoveToHistory() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            runBlocking { context.graph.repo.setGraceSeconds(0) }
+            for (title in listOf("Wash car", "Buy milk")) {
+                addTodo(title)
+                compose.onNode(button(R.string.mark_done, title)).performClick()
+                compose.waitUntil(5_000) { exists(button(R.string.mark_undone, title)) }
+            }
+            val id = Backend.await(what = "完了の保存") {
+                Backend.list("families/$familyId/todos").entries.firstOrNull { it.value["title"] == "Wash car" && it.value["doneAt"] != null }?.key
+            }
+            compose.waitUntil(30_000) { runBlocking { context.graph.store.current().pending.isEmpty() } }
+
+            // 日付が変わるのを待つ代わりに、完了した時刻を1日前にずらす（端末内とサーバーの両方）
+            val yesterday = Instant.now().minus(Duration.ofDays(1))
+            Backend.setDoneAt(familyId, id, yesterday)
+            runBlocking {
+                context.graph.store.update { st ->
+                    st.copy(todos = st.todos + (id to st.todos.getValue(id).copy(doneAt = yesterday.toEpochMilli())))
+                }
+            }
+            compose.waitUntil(5_000) { !exists(row("Wash car")) }
+            assertTrue("今日の完了は残る", exists(row("Buy milk")))
+
+            openMenuItem(R.string.history)
+            compose.waitUntil(15_000) { exists(hasText("Wash car")) && exists(hasText("Buy milk")) }
+        }
+    }
+
+    /** 履歴は20件ずつ読み、末尾まで送ると続きが出る。完了の新しい順（設計書3章） */
+    @Test
+    fun historyLoadsMorePages() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val me = appUser()
+            val count = AppViewModel.HISTORY_PAGE * 2 + 1
+            for (i in 1..count) Backend.addTodoAs(me, familyId, categoryId, "done$i", "Done #$i.", done = true)
+
+            openMenuItem(R.string.history)
+            for (i in 0 until count) {
+                // 続きは末尾まで来てから読むので、出るまで待つ
+                compose.waitUntil(15_000) {
+                    runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToIndex(i) }.isSuccess &&
+                        exists(hasText("Done #${count - i}."))
+                }
+            }
+            compose.waitUntil(15_000) { !exists(hasText(s(R.string.history_more))) }
         }
     }
 

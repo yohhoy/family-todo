@@ -27,13 +27,16 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
+/** この端末が送った通知か。送信元か自分の ID が分からないときは、取りこぼさないよう他の端末からとして扱う */
+internal fun isOwnNotification(sender: String?, installationId: String?): Boolean = sender != null && sender == installationId
+
 /** サーバーからの取得（FCM を受けたときと定期更新） */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val graph = applicationContext.graph
         // 自分が送った通知なら何もしない（トピック送信では送信元を除けないため、設計書12章）
         val sender = inputData.getString(KEY_SENDER)
-        if (sender != null && sender == graph.installationId()) return Result.success()
+        if (isOwnNotification(sender, graph.installationId())) return Result.success()
 
         val result = graph.sync.sync()
         Widgets.updateAll(applicationContext)

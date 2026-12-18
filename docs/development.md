@@ -23,8 +23,8 @@
 |---|---|---|
 | `scripts/check.sh`（quick） | Android の単体テストと lint、Worker の型検査と ESLint と単体テスト | 約10秒（ビルド済みのとき） |
 | `scripts/check.sh full` | quick に加えて、Worker の結合テストと Firestore ルールのテスト | 約1分 |
-| `scripts/check.sh e2e` | E2E | 約2分（エミュレータの起動を含む） |
-| `scripts/check.sh all` | full と e2e | 約2〜3分 |
+| `scripts/check.sh e2e` | E2E | 約10分 |
+| `scripts/check.sh all` | full と e2e | 約11分 |
 
 個別に動かすときのコマンドは次のとおり。
 

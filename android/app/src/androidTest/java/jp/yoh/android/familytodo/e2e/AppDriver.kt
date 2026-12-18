@@ -1,6 +1,8 @@
 package jp.yoh.android.familytodo.e2e
 
+import android.view.accessibility.AccessibilityEvent
 import androidx.annotation.StringRes
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,14 +20,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import java.util.concurrent.CopyOnWriteArrayList
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.graph
+import jp.yoh.android.familytodo.isOnline
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
+import org.json.JSONObject
 
 /**
  * E2E とスクリーンショットで共有する、アプリの画面操作。
@@ -45,10 +53,7 @@ class AppDriver(private val compose: ComposeTestRule) {
      * onLogin と onSetup は、ログイン画面と家族の作成画面が出たときに呼ぶ（スクリーンショット用）
      */
     fun signInAndCreateFamily(nickname: String = "ママ", onLogin: () -> Unit = {}, onSetup: () -> Unit = {}): String {
-        compose.waitUntil(15_000) { exists(hasText(EMULATOR_SIGN_IN)) }
-        onLogin()
-        compose.onNodeWithText(EMULATOR_SIGN_IN).performClick()
-        compose.waitUntil(15_000) { exists(hasText(s(R.string.setup_create))) }
+        signIn(onLogin = onLogin)
         compose.onNode(hasText(s(R.string.setup_nickname)) and hasSetTextAction()).performTextReplacement(nickname)
         onSetup()
         compose.onNodeWithText(s(R.string.setup_create)).performClick()
@@ -59,6 +64,23 @@ class AppDriver(private val compose: ComposeTestRule) {
         // 既定のカテゴリが読み込まれるまで待つ（カテゴリのタブが出る）
         compose.waitUntil(15_000) { exists(hasText(defaultCategoryName(familyId))) }
         return familyId
+    }
+
+    /** エミュレータ用のアカウントでサインインし、家族の作成・参加の画面まで進む。email が null なら画面の初期値を使う */
+    fun signIn(email: String? = null, onLogin: () -> Unit = {}) {
+        compose.waitUntil(15_000) { exists(hasText(EMULATOR_SIGN_IN)) }
+        if (email != null) compose.onNode(hasSetTextAction()).performTextReplacement(email)
+        onLogin()
+        compose.onNodeWithText(EMULATOR_SIGN_IN).performClick()
+        compose.waitUntil(15_000) { exists(hasText(s(R.string.setup_create))) }
+    }
+
+    /** 2人目の家族を、アプリの人が発行した招待コードで参加させる */
+    fun addFamilyMember(nickname: String): Backend.User {
+        val code = Backend.worker("/invite", appUser(), JSONObject()).getString("code")
+        val user = Backend.signUp("member@example.com")
+        Backend.worker("/join", user, JSONObject().put("code", code).put("nickname", nickname))
+        return user
     }
 
     fun uid(): String = FirebaseAuth.getInstance().currentUser!!.uid
@@ -74,10 +96,51 @@ class AppDriver(private val compose: ComposeTestRule) {
 
     fun addTodo(title: String) {
         compose.onNodeWithContentDescription(s(R.string.add)).performClick()
+        submitAddSheet(title)
+        compose.waitUntil(5_000) { exists(row(title)) }
+    }
+
+    /** 開いている追加シートに題名を入れて登録する */
+    fun submitAddSheet(title: String) {
         compose.waitUntil(5_000) { exists(hasText(s(R.string.title_hint)) and hasSetTextAction()) }
         compose.onNode(hasText(s(R.string.title_hint)) and hasSetTextAction()).performTextInput(title)
         compose.onNodeWithText(s(R.string.add)).performClick()
-        compose.waitUntil(5_000) { exists(row(title)) }
+    }
+
+    /** 行を長押しし、行の高さの rows 倍だけ縦に動かして離す（負の数なら上へ） */
+    fun dragRow(title: String, rows: Float) {
+        compose.onNode(row(title)).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)
+            val step = height * rows / DRAG_STEPS
+            repeat(DRAG_STEPS) { moveBy(Offset(0f, step), delayMillis = 50) }
+            advanceEventTime(500)
+            up()
+        }
+        compose.waitForIdle()
+    }
+
+    // ----- 通信とトースト -----
+
+    /** オフラインにする（端末の接続と、Firestore の通信の両方） */
+    fun goOffline() {
+        device.executeShellCommand("cmd connectivity airplane-mode enable")
+        runBlocking { FirebaseFirestore.getInstance().disableNetwork().await() }
+        compose.waitUntil(10_000) { !context.isOnline() }
+    }
+
+    fun goOnline() {
+        device.executeShellCommand("cmd connectivity airplane-mode disable")
+        runBlocking { FirebaseFirestore.getInstance().enableNetwork().await() }
+    }
+
+    /** これ以降に出たトーストの文を集める。トーストは別のウィンドウに短く出るだけなので、画面からは探さない */
+    fun collectToasts(): List<String> {
+        val toasts = CopyOnWriteArrayList<String>()
+        instrumentation.uiAutomation.setOnAccessibilityEventListener { e ->
+            if (e.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) e.text.mapTo(toasts) { it.toString() }
+        }
+        return toasts
     }
 
     /** 更新ボタンは取得中は押せない。行が出たあともトピック登録の待ち（最大10秒）が続くので、押せるまで待つ */
@@ -157,5 +220,6 @@ class AppDriver(private val compose: ComposeTestRule) {
     companion object {
         /** ログイン画面のエミュレータ用ボタン（デバッグ版だけにあり、リソースにない） */
         const val EMULATOR_SIGN_IN = "エミュレータでサインイン"
+        private const val DRAG_STEPS = 20
     }
 }

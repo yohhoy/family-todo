@@ -1,0 +1,151 @@
+package jp.yoh.android.familytodo.e2e
+
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import jp.yoh.android.familytodo.BuildConfig
+import jp.yoh.android.familytodo.MainActivity
+import jp.yoh.android.familytodo.R
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * 家族の2台の端末の間の E2E。もう1台の操作は Backend で代わりをする。
+ * 通知（FCM）はエミュレータに無いので、更新ボタンで取り込む。実行方法は FamilyTodoE2ETest と同じ
+ */
+@RunWith(AndroidJUnit4::class)
+class FamilyDevicesE2ETest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app = AppDriver(compose)
+
+    @Before
+    fun setUp() {
+        assumeTrue("Firebase エミュレータ向けのビルドではない", BuildConfig.USE_FIREBASE_EMULATORS)
+        Backend.reset()
+    }
+
+    /** 2台目が参加画面で招待コードを入れて参加し、家族の TODO とメンバーが出る（設計書2章・3章） */
+    @Test
+    fun joinsAFamilyWithAnInviteCode() {
+        with(app) {
+            val parent = Backend.signInWithGoogle("parent@example.com")
+            val familyId = Backend.worker("/families/create", parent, JSONObject().put("nickname", "ママ")).getString("familyId")
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            Backend.addTodoAs(parent, familyId, categoryId, "milk", "Buy milk")
+            val code = Backend.worker("/invite", parent, JSONObject()).getString("code")
+
+            signIn("child@example.com")
+            compose.onNode(hasText(s(R.string.setup_nickname)) and hasSetTextAction()).performTextReplacement("ぼく")
+            compose.onNode(hasText(s(R.string.setup_code)) and hasSetTextAction()).performTextReplacement(code)
+            compose.onNodeWithText(s(R.string.setup_join)).performScrollTo().performClick()
+            compose.waitUntil(30_000) { exists(row("Buy milk")) }
+
+            compose.onNode(row("Buy milk")).performClick()
+            compose.waitUntil(5_000) { exists(hasText(s(R.string.assignee_none))) }
+            compose.onNodeWithText(s(R.string.assignee_none)).performClick()
+            compose.waitUntil(5_000) { exists(hasText("ママ")) && exists(hasText("ぼく")) }
+            assertEquals(
+                mapOf(parent.uid to "ママ", uid() to "ぼく"),
+                Backend.get("families/$familyId")!!["memberNames"],
+            )
+        }
+    }
+
+    /** もう1台でのカテゴリの名前の変更と並べ替え、ニックネームの変更が、こちらの端末に出る（設計書3章・6章・8章） */
+    @Test
+    fun renamesAndCategoryOrderArrive() {
+        with(app) {
+            val familyId = signInAndCreateFamily(nickname = "ママ")
+            val defaultName = defaultCategoryName(familyId)
+            val papa = addFamilyMember("パパ")
+            Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
+            tapRefresh()
+            compose.waitUntil(30_000) { exists(tab("School")) }
+
+            Backend.updateCategoryAs(papa, familyId, "school", "Music", order = -1.0)
+            Backend.changeNicknameAs(papa, familyId, "おとうさん")
+            tapRefresh()
+            compose.waitUntil(30_000) { exists(tab("Music")) && !exists(tab("School")) }
+            compose.waitUntil(5_000) { bounds(tab("Music")).left < bounds(tab(defaultName)).left }
+
+            compose.onNodeWithContentDescription(s(R.string.add)).performClick()
+            compose.waitUntil(5_000) { exists(hasText(s(R.string.assignee_none))) }
+            compose.onNodeWithText(s(R.string.assignee_none)).performClick()
+            compose.waitUntil(5_000) { exists(hasText("おとうさん")) && !exists(hasText("パパ")) }
+            // 選択肢、キーボード、シートの順に閉じる
+            repeat(4) {
+                if (exists(hasText(s(R.string.title_hint)))) {
+                    device.pressBack()
+                    runCatching { compose.waitUntil(1_000) { !exists(hasText(s(R.string.title_hint))) } }
+                }
+            }
+
+            openSettings()
+            compose.waitUntil(5_000) { exists(hasText("Music")) && exists(hasText(defaultName)) }
+            compose.waitUntil(5_000) { bounds(hasText("Music")).top < bounds(hasText(defaultName)).top }
+        }
+    }
+
+    /**
+     * 長押しドラッグでの並べ替え（設計書4章）。同じグループの中だけで動き、手動順のときだけできる。
+     * 結果はサーバーに書かれ、もう1台での並べ替えもこちらに出る
+     */
+    @Test
+    fun draggingReordersWithinTheGroup() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val papa = addFamilyMember("パパ")
+            Backend.addTodoAs(papa, familyId, categoryId, "star", "Star", important = true, order = 0.0)
+            for ((i, t) in listOf("Apple", "Banana", "Cherry").withIndex()) {
+                Backend.addTodoAs(papa, familyId, categoryId, t.lowercase(), t, order = i + 1.0)
+            }
+            refresh(untilShown = "Cherry")
+            awaitOrder("Star", "Apple", "Banana", "Cherry")
+
+            // いちばん上まで動かしても、重要のグループより上には行かない
+            dragRow("Cherry", rows = -4f)
+            awaitOrder("Star", "Cherry", "Apple", "Banana")
+            Backend.await(what = "順番の保存") {
+                val todos = Backend.list("families/$familyId/todos")
+                todos.takeIf { order(it.getValue("cherry")) < order(it.getValue("apple")) }
+            }
+
+            Backend.reorderTodoAs(papa, familyId, "banana", order = -50.0)
+            tapRefresh()
+            awaitOrder("Star", "Banana", "Cherry", "Apple", timeoutMs = 30_000)
+
+            compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
+            compose.onNodeWithText(s(R.string.sort_title_asc)).performClick()
+            awaitOrder("Star", "Apple", "Banana", "Cherry")
+            val before = Backend.list("families/$familyId/todos").mapValues { order(it.value) }
+            dragRow("Cherry", rows = -2f)
+            awaitOrder("Star", "Apple", "Banana", "Cherry")
+            assertEquals("手動順でなければ動かせない", before, Backend.list("families/$familyId/todos").mapValues { order(it.value) })
+        }
+    }
+
+    private fun awaitOrder(vararg titles: String, timeoutMs: Long = 10_000) {
+        fun shown() = titles.sortedBy { app.top(it) }
+        runCatching { compose.waitUntil(timeoutMs) { shown() == titles.toList() } }
+        assertEquals(titles.toList(), shown())
+    }
+
+    private fun bounds(m: SemanticsMatcher) = compose.onNode(m).fetchSemanticsNode().boundsInRoot
+
+    private fun order(doc: Map<String, Any?>): Double = (doc["order"] as Number).toDouble()
+}

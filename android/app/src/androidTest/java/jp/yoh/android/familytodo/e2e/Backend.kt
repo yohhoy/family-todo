@@ -2,6 +2,8 @@ package jp.yoh.android.familytodo.e2e
 
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.time.Instant
 import jp.yoh.android.familytodo.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +35,20 @@ object Backend {
             request(
                 "POST", "$AUTH/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake",
                 JSONObject().put("email", email).put("password", "secret12").put("returnSecureToken", true),
+            ),
+        )
+        return User(res.getString("localId"), res.getString("idToken"))
+    }
+
+    /** Google でサインインした人（確認済みのメール）。アプリより先に家族を作る役に使う */
+    fun signInWithGoogle(email: String): User {
+        val idToken = JSONObject().put("sub", "emulator-$email").put("email", email).put("email_verified", true)
+        val res = JSONObject(
+            request(
+                "POST", "$AUTH/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=fake",
+                JSONObject()
+                    .put("postBody", "providerId=google.com&id_token=" + URLEncoder.encode(idToken.toString(), "UTF-8"))
+                    .put("requestUri", "http://localhost").put("returnSecureToken", true),
             ),
         )
         return User(res.getString("localId"), res.getString("idToken"))
@@ -105,6 +121,48 @@ object Backend {
     /** 家族の一員として TODO を重要にする（アプリと同じ形。セキュリティルールを通る） */
     fun markImportantAs(user: User, familyId: String, todoId: String) =
         updateTodoAs(user, familyId, todoId, "important", bool(true))
+
+    /** 家族の一員として TODO の順番を変える（アプリと同じ形。セキュリティルールを通る） */
+    fun reorderTodoAs(user: User, familyId: String, todoId: String, order: Double) =
+        updateTodoAs(user, familyId, todoId, "order", JSONObject().put("doubleValue", order))
+
+    /** 家族の一員としてカテゴリの名前と順番を変える（セキュリティルールを通る） */
+    fun updateCategoryAs(user: User, familyId: String, categoryId: String, name: String, order: Double) {
+        val family = "$DOCS/families/$familyId"
+        val fields = JSONObject().put("name", str(name)).put("order", JSONObject().put("doubleValue", order))
+        val writes = JSONArray()
+            .put(
+                JSONObject()
+                    .put("update", JSONObject().put("name", "$family/categories/$categoryId").put("fields", fields))
+                    .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("name").put("order")))
+                    .put("updateTransforms", JSONArray().put(serverTime("updatedAt")))
+                    .put("currentDocument", JSONObject().put("exists", true)),
+            )
+            .put(changedAtWrite(family))
+        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", writes), "Bearer ${user.idToken}")
+    }
+
+    /** 家族の一員として自分のニックネームを変える（セキュリティルールを通る） */
+    fun changeNicknameAs(user: User, familyId: String, nickname: String) {
+        val names = JSONObject().put("mapValue", JSONObject().put("fields", JSONObject().put(user.uid, str(nickname))))
+        val write = JSONObject()
+            .put("update", JSONObject().put("name", "$DOCS/families/$familyId").put("fields", JSONObject().put("memberNames", names)))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("memberNames.`${user.uid}`")))
+            .put("updateTransforms", JSONArray().put(serverTime("changedAt")))
+        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer ${user.idToken}")
+    }
+
+    /** 完了した時刻を書き換える（管理者として。前の日に完了した TODO を作るため） */
+    fun setDoneAt(familyId: String, todoId: String, doneAt: Instant) {
+        val write = JSONObject()
+            .put(
+                "update",
+                JSONObject().put("name", "$DOCS/families/$familyId/todos/$todoId")
+                    .put("fields", JSONObject().put("doneAt", JSONObject().put("timestampValue", doneAt.toString()))),
+            )
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("doneAt")))
+        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
+    }
 
     private fun updateTodoAs(user: User, familyId: String, todoId: String, field: String, value: JSONObject, transform: JSONObject? = null) {
         val family = "$DOCS/families/$familyId"

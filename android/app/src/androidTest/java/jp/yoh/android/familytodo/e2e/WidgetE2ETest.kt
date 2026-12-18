@@ -1,0 +1,335 @@
+package jp.yoh.android.familytodo.e2e
+
+import android.app.Activity
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Bundle
+import android.util.SizeF
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.time.LocalDate
+import jp.yoh.android.familytodo.BuildConfig
+import jp.yoh.android.familytodo.MainActivity
+import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.graph
+import jp.yoh.android.familytodo.isOnline
+import jp.yoh.android.familytodo.ui.formatDue
+import jp.yoh.android.familytodo.ui.isRed
+import jp.yoh.android.familytodo.widget.TodoWidgetReceiver
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * ウィジェットの操作の E2E（設計書5章）。テスト自身がウィジェットの置き場（AppWidgetHost）になり、
+ * OS を通して描かれた本物のウィジェットを押す。ランチャーでの配置と見え方は手動チェックリスト。
+ * 実行方法は FamilyTodoE2ETest と同じ
+ */
+@RunWith(AndroidJUnit4::class)
+class WidgetE2ETest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app = AppDriver(compose)
+    private val manager get() = AppWidgetManager.getInstance(app.context)
+    private var host: AppWidgetHost? = null
+
+    @Before
+    fun setUp() {
+        assumeTrue("Firebase エミュレータ向けのビルドではない", BuildConfig.USE_FIREBASE_EMULATORS)
+        Backend.reset()
+    }
+
+    @After
+    fun tearDown() {
+        if (!BuildConfig.USE_FIREBASE_EMULATORS) return
+        app.goOnline()
+        host?.deleteHost()
+    }
+
+    /** チェックと星、行のタップ、更新ボタン。編集シートは閉じずにホームへ戻っても保存する（設計書3章・5章） */
+    @Test
+    fun buttonsAndRowsWork() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val papa = addFamilyMember("パパ")
+            place(ViewTarget.All)
+
+            Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
+            tapRefreshUntil(By.text("Buy milk"))
+
+            tap(By.desc(s(R.string.important_off)))
+            find(By.desc(s(R.string.important_on)))
+            Backend.await(what = "重要の保存") { todo(familyId, "milk").takeIf { it["important"] == true } }
+
+            tap(By.desc(s(R.string.mark_done)))
+            find(By.desc(s(R.string.mark_undone)))
+            Backend.await(what = "完了の保存") { todo(familyId, "milk").takeIf { it["done"] == true && it["doneBy"] == uid() } }
+
+            tap(By.text("Buy milk"))
+            awaitCompose(hasText(s(R.string.note_hint)) and hasSetTextAction())
+            compose.onNode(hasText(s(R.string.note_hint)) and hasSetTextAction()).performTextInput("2 bottles")
+            device.pressHome()
+            Backend.await(what = "メモの保存") { todo(familyId, "milk").takeIf { it["note"] == "2 bottles" } }
+        }
+    }
+
+    /** ＋の初期値は表示対象に合わせる。表示対象は見出しのタップで変えられる（設計書5章・6章） */
+    @Test
+    fun addStartsFromTheTargetChosenInTheHeader() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            addSchoolCategory(familyId)
+            place(ViewTarget.OfCategory("school"))
+
+            find(By.text("School"))
+            tap(By.desc(s(R.string.add)))
+            awaitCompose(hasText(s(R.string.title_hint)) and hasSetTextAction())
+            submitAddSheet("Notebook")
+            val notebook = Backend.await(what = "Notebook の保存") { todoByTitle(familyId, "Notebook") }
+            assertEquals("school", notebook["categoryId"])
+            assertEquals(null, notebook["assigneeUid"])
+            find(By.text("Notebook"))
+
+            tap(By.text("School"))
+            awaitCompose(hasText(s(R.string.widget_choose_target)))
+            compose.onNodeWithText(s(R.string.target_mine)).performClick()
+            find(By.text(s(R.string.target_mine)))
+            assertTrue("担当していない TODO は消える", device.wait(Until.gone(By.text("Notebook")), WAIT_MS))
+            tap(By.desc(s(R.string.add)))
+            awaitCompose(hasText(s(R.string.title_hint)) and hasSetTextAction())
+            submitAddSheet("Call grandma")
+            assertEquals(uid(), Backend.await(what = "Call grandma の保存") { todoByTitle(familyId, "Call grandma") }["assigneeUid"])
+        }
+    }
+
+    /** 機内モードで更新すると「オフライン」が短く出て、また押せるようになる（設計書5章） */
+    @Test
+    fun refreshingOfflineShowsANoteAndRecovers() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            place(ViewTarget.All)
+            find(By.text(s(R.string.widget_empty)))
+
+            goOffline()
+            tap(By.desc(s(R.string.refresh)))
+            find(By.text(s(R.string.widget_offline)))
+            assertTrue("「オフライン」が消えない", device.wait(Until.gone(By.text(s(R.string.widget_offline))), WAIT_MS))
+
+            goOnline()
+            Backend.await(what = "オンラインに戻る") { true.takeIf { context.isOnline() } }
+            Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "Buy milk")
+            tapRefreshUntil(By.text("Buy milk"))
+        }
+    }
+
+    /** 表示中のカテゴリが削除されたら「すべて」に戻る（設計書5章） */
+    @Test
+    fun deletedCategoryFallsBackToAll() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val defaultId = Backend.list("families/$familyId/categories").keys.single()
+            addSchoolCategory(familyId)
+            val id = place(ViewTarget.OfCategory("school"))
+            find(By.text("School"))
+
+            Backend.worker(
+                "/categories/delete", appUser(),
+                JSONObject().put("categoryId", "school").put("moveToCategoryId", defaultId),
+            )
+            tapRefreshUntil(By.text(s(R.string.target_all)))
+            assertEquals(ViewTarget.All, runBlocking { context.graph.store.current().settings.widgetTargets[id] })
+        }
+    }
+
+    /** 期限切れは赤（設計書7章） */
+    @Test
+    fun overdueIsRed() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val today = LocalDate.now()
+            val (yesterday, tomorrow) = today.minusDays(1).toString() to today.plusDays(1).toString()
+            Backend.addTodoAs(appUser(), familyId, categoryId, "late", "Late", dueDate = yesterday)
+            Backend.addTodoAs(appUser(), familyId, categoryId, "soon", "Soon", dueDate = tomorrow)
+            place(ViewTarget.All)
+            tapRefreshUntil(By.text("Soon"))
+
+            assertTrue(isRed(widgetText(formatDue(yesterday, today)).currentTextColor))
+            assertFalse(isRed(widgetText(formatDue(tomorrow, today)).currentTextColor))
+        }
+    }
+
+    /** 最小の大きさでも見出しが欠けず、残りはスクロールで見える。広げると全件が出る（設計書5章） */
+    @Test
+    fun fitsFromTheSmallestSizeToAllRows() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val titles = (1..10).map { "Task #$it." }
+            titles.forEachIndexed { i, t -> Backend.addTodoAs(appUser(), familyId, categoryId, "t$i", t, order = i.toDouble()) }
+            val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == provider }
+            val density = context.resources.displayMetrics.density
+            place(ViewTarget.All, widthDp = info.minResizeWidth / density, heightDp = info.minResizeHeight / density)
+            tapRefreshUntil(By.text(titles.first()))
+
+            for (header in listOf(By.text(s(R.string.target_all)), By.desc(s(R.string.refresh)), By.desc(s(R.string.add)))) {
+                val visible = find(header).visibleBounds
+                assertTrue("見出しが欠けている: $visible", visible.height() >= 16 * density && visible.width() >= 16 * density)
+            }
+            assertFalse("最小では全件は入らない", device.hasObject(By.text(titles.last())))
+            find(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.hasObject(By.text(titles.last())))
+            find(By.text(titles.last()))
+
+            resize(widthDp = 320f, heightDp = 600f)
+            for (t in titles) find(By.text(t))
+        }
+    }
+
+    /** 置くときに表示対象を選ぶ。選ばずに閉じたら置かない（設計書5章） */
+    @Test
+    fun choosesTheTargetWhenPlaced() {
+        with(app) {
+            signInAndCreateFamily()
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                .setClassName(context, "jp.yoh.android.familytodo.widget.WidgetConfigureActivity")
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 42)
+            ActivityScenario.launchActivityForResult<Activity>(intent).use { scenario ->
+                awaitCompose(hasText(s(R.string.widget_choose_target)))
+                compose.onNodeWithText(s(R.string.cancel)).performClick()
+                assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
+            }
+            ActivityScenario.launchActivityForResult<Activity>(intent).use { scenario ->
+                awaitCompose(hasText(s(R.string.widget_choose_target)))
+                compose.onNode(hasText(s(R.string.target_mine)) and hasAnyAncestor(isDialog())).performClick()
+                assertEquals(Activity.RESULT_OK, scenario.result.resultCode)
+                assertEquals(42, scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+            }
+            assertEquals(ViewTarget.Mine, runBlocking { context.graph.store.current().settings.widgetTargets[42] })
+        }
+    }
+
+    /** ホーム画面から外すと、そのウィジェットの表示対象の設定も消える。アプリは落ちない */
+    @Test
+    fun removingTheWidgetForgetsItsTarget() {
+        with(app) {
+            signInAndCreateFamily()
+            val id = place(ViewTarget.Mine)
+            host!!.deleteAppWidgetId(id)
+            Backend.await(what = "設定の削除") {
+                true.takeIf { runBlocking { id !in context.graph.store.current().settings.widgetTargets } }
+            }
+        }
+    }
+
+    // ----- ウィジェットの置き場 -----
+
+    private val provider get() = ComponentName(app.context, TodoWidgetReceiver::class.java)
+    private lateinit var widget: AppWidgetHostView
+
+    /** MainActivity の画面をウィジェット1つに置き換える。appWidgetId を返す */
+    private fun place(target: ViewTarget, widthDp: Float = 320f, heightDp: Float = 400f): Int {
+        val context = app.context
+        app.device.executeShellCommand("appwidget grantbind --package ${context.packageName} --user 0")
+        val h = AppWidgetHost(context, 1).also { host = it }
+        val id = h.allocateAppWidgetId()
+        assertTrue("ウィジェットを置けない", manager.bindAppWidgetIdIfAllowed(id, provider))
+        runBlocking { context.graph.repo.setWidgetTarget(id, target) }
+        compose.activityRule.scenario.onActivity { activity ->
+            h.startListening()
+            widget = h.createView(activity, id, manager.getAppWidgetInfo(id))
+            activity.setContentView(FrameLayout(activity).apply { fitsSystemWindows = true; addView(widget) })
+        }
+        resize(widthDp, heightDp)
+        find(By.desc(app.s(R.string.refresh)))
+        return id
+    }
+
+    private fun resize(widthDp: Float, heightDp: Float) {
+        val density = app.context.resources.displayMetrics.density
+        compose.activityRule.scenario.onActivity {
+            widget.layoutParams = FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt())
+            widget.updateAppWidgetSize(Bundle(), listOf(SizeF(widthDp, heightDp)))
+        }
+    }
+
+    private fun find(selector: BySelector): UiObject2 =
+        app.device.wait(Until.findObject(selector), WAIT_MS) ?: throw AssertionError("見つからない: $selector")
+
+    /**
+     * ウィジェットから開いたシートやダイアログ（Compose）が出るまで待つ。
+     * Compose のテスト用の時計は UiAutomator で待つ間は進まないので、find では待てない。
+     * 置いた直後は Compose の画面が1つも無く、探すと例外になる
+     */
+    private fun awaitCompose(matcher: SemanticsMatcher) =
+        compose.waitUntil(WAIT_MS) { runCatching { app.exists(matcher) }.getOrDefault(false) }
+
+    private fun tap(selector: BySelector) = find(selector).click()
+
+    /** 更新ボタンは取得中は押せず、起動時の取得（トピック登録の待ち）と重なることもあるので、出るまで押し直す */
+    private fun tapRefreshUntil(selector: BySelector) {
+        repeat(8) {
+            tap(By.desc(app.s(R.string.refresh)))
+            if (app.device.wait(Until.hasObject(selector), 5_000) == true) return
+        }
+        throw AssertionError("更新しても出ない: $selector")
+    }
+
+    /** ウィジェットの中の、文字が text の TextView */
+    private fun widgetText(text: String): TextView {
+        fun all(v: View): Sequence<View> = sequence {
+            yield(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+        }
+        var found: TextView? = null
+        compose.activityRule.scenario.onActivity { found = all(widget).filterIsInstance<TextView>().firstOrNull { it.text.toString() == text } }
+        return found ?: throw AssertionError("ウィジェットに「$text」がない")
+    }
+
+    private fun AppDriver.addSchoolCategory(familyId: String) {
+        Backend.addCategoryAs(appUser(), familyId, "school", "School", order = 1.0)
+        tapRefresh()
+        compose.waitUntil(30_000) { exists(tab("School")) }
+    }
+
+    private fun todo(familyId: String, id: String): Map<String, Any?> = Backend.get("families/$familyId/todos/$id")!!
+
+    private fun todoByTitle(familyId: String, title: String): Map<String, Any?>? =
+        Backend.list("families/$familyId/todos").values.firstOrNull { it["title"] == title }
+
+    private companion object {
+        const val WAIT_MS = 15_000L
+    }
+}
