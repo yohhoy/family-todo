@@ -14,7 +14,7 @@
 | 単体（Worker） | `worker/test/*.test.ts` | `cd worker && npm test` | なし |
 | Worker 結合 | `worker/test/app.emulator.test.ts` | `cd worker && npm run test:emulator` | Firestore エミュレータ |
 | ルール | `firebase/test/rules.test.ts` | `cd firebase && npm test` | Firestore エミュレータ |
-| E2E | `android/app/src/androidTest` | `scripts/e2e.sh`（Android エミュレータを起動しておく） | Firebase エミュレータ、手元の Worker（`widget/` のテストは相手なし） |
+| E2E | `android/app/src/androidTest` | `scripts/e2e.sh`（Android エミュレータを起動しておく） | Firebase エミュレータ、手元の Worker（`widget/` のテストはバックエンドを使わない） |
 | 手動 | 下のチェックリスト | リリース前 | 実機、本番の Firebase と Worker |
 
 ## 要件との対応
@@ -36,7 +36,7 @@
 | 6, 12 | カテゴリの削除で TODO を移す（途中からの再開を含む） | | ○ | ○（アプリは消せない） | ○ | |
 | 6 | カテゴリの追加・名前変更・並べ替え | ○（並べ替えの計算） | | ○ | ○（追加） | 手 |
 | 7 | 期限切れは赤で表示 | | | | | 手 |
-| 5 | ウィジェットの表示・完了・重要・追加・編集・更新・オフライン表示 | | | | | 手 |
+| 5 | ウィジェットの表示・完了・重要・追加・編集・更新・オフライン表示 | | | | ○（中身の組み立て: 見出し、行の並び、表示対象、更新中とオフライン、空とサインイン前） | 手（操作） |
 | 5 | ウィジェットの大きさ（最小3×2、縦横とも自由に変更、上限なし）、置くときに表示対象を選ぶ | | | | ○（登録内容） | 手（実際に広げた表示） |
 | 5 | 表示中のカテゴリが消えたウィジェットは「すべて」に戻る | ○ | | | | 手 |
 | 8, 11 | 家族の変更が届く（changedAt、差分取得） | ○（取り込みと基準時刻） | | ○（changedAt の書き込み） | ○（更新ボタン） | 手（FCM） |

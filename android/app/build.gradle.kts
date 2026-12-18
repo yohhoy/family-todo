@@ -147,6 +147,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.androidx.glance.appwidget.testing) // ウィジェットの中身（TodoWidgetContentTest）
     androidTestImplementation(libs.androidx.test.services.storage) // スクリーンショットの保存（ScreenshotTour）
     androidTestUtil(libs.androidx.test.orchestrator)
     androidTestUtil(libs.androidx.test.services)

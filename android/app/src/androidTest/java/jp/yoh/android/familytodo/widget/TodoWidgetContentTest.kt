@@ -1,0 +1,112 @@
+package jp.yoh.android.familytodo.widget
+
+import androidx.glance.GlanceTheme
+import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
+import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import androidx.glance.testing.unit.hasContentDescription
+import androidx.glance.testing.unit.hasText
+import androidx.glance.testing.unit.hasTextEqualTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.time.LocalDate
+import java.time.ZoneId
+import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.Category
+import jp.yoh.android.familytodo.data.DeviceSettings
+import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.Ordering
+import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.ViewTarget
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * ウィジェットの中身（設計書5章）。端末内の状態から、見出しと行を正しく組み立てるかを確かめる。
+ * バックエンドは使わない。広げたときの行数など、ランチャー上の見え方は手動チェックリスト。
+ */
+@RunWith(AndroidJUnit4::class)
+class TodoWidgetContentTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val today = LocalDate.of(2026, 12, 18)
+    private val now = Ordering.startOfDay(today, ZoneId.systemDefault()) + 10 * 3600_000L
+    private fun s(id: Int) = context.getString(id)
+
+    private fun todo(id: String, title: String, order: Double, category: String = "c1", f: (TodoItem) -> TodoItem = { it }) =
+        f(TodoItem(id = id, categoryId = category, title = title, order = order))
+
+    private val state = LocalState(
+        uid = "me",
+        familyId = "f1",
+        memberUids = listOf("me"),
+        memberNames = mapOf("me" to "ママ"),
+        categories = mapOf("c1" to Category("c1", "買い物"), "c2" to Category("c2", "学校", 1.0)),
+        todos = listOf(
+            todo("a", "項目 その他", 1.0),
+            todo("b", "項目 重要", 2.0) { it.copy(important = true) },
+            todo("c", "項目 期限切れ", 3.0) { it.copy(dueDate = "2026-12-17") },
+            todo("d", "項目 完了", 0.0) { it.copy(done = true, doneAt = now - 1000) },
+            todo("e", "項目 学校", 4.0, category = "c2"),
+        ).associateBy { it.id },
+        settings = DeviceSettings(widgetTargets = mapOf(7 to ViewTarget.OfCategory("c2"))),
+    )
+
+    /** 状態とウィジェットの見出しの状態を与えて中身を組み立て、assertions で確かめる */
+    private fun check(
+        state: LocalState?,
+        appWidgetId: Int = 1,
+        status: WidgetStatus = WidgetStatus(),
+        assertions: GlanceAppWidgetUnitTest.() -> Unit,
+    ) = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        provideComposable { GlanceTheme { WidgetContent(context, appWidgetId, state, status, today, now) } }
+        assertions()
+    }
+
+    @Test
+    fun rowsFollowTheListOrderUnderTheTargetName() = check(state) {
+        onNode(hasTextEqualTo(s(R.string.target_all))).assertExists()
+        // 期限切れ → 重要 → その他 → 今日の完了（一覧画面と同じ並び）
+        val rows = onAllNodes(hasText("項目"))
+        rows.assertCountEquals(5)
+        rows[0].assert(hasTextEqualTo("項目 期限切れ"))
+        rows[1].assert(hasTextEqualTo("項目 重要"))
+        rows[2].assert(hasTextEqualTo("項目 その他"))
+        rows[3].assert(hasTextEqualTo("項目 学校"))
+        rows[4].assert(hasTextEqualTo("項目 完了"))
+        // カテゴリ名は行に出さない（設計書5章）
+        onAllNodes(hasText("買い物")).assertCountEquals(0)
+    }
+
+    @Test
+    fun eachWidgetShowsItsOwnTarget() = check(state, appWidgetId = 7) {
+        onNode(hasTextEqualTo("学校")).assertExists()
+        onAllNodes(hasText("項目")).assertCountEquals(1)
+        onNode(hasTextEqualTo("項目 学校")).assertExists()
+    }
+
+    @Test
+    fun headerShowsRefreshingAndOffline() {
+        check(state, status = WidgetStatus(refreshing = true)) {
+            onNode(hasTextEqualTo(s(R.string.widget_refreshing))).assertExists()
+        }
+        check(state, status = WidgetStatus(offline = true)) {
+            onNode(hasTextEqualTo(s(R.string.widget_offline))).assertExists()
+        }
+        check(state) {
+            onAllNodes(hasTextEqualTo(s(R.string.widget_refreshing))).assertCountEquals(0)
+            onAllNodes(hasTextEqualTo(s(R.string.widget_offline))).assertCountEquals(0)
+            onNode(hasContentDescription(s(R.string.refresh))).assertExists()
+            onNode(hasContentDescription(s(R.string.add))).assertExists()
+        }
+    }
+
+    @Test
+    fun emptyAndSignedOutStates() {
+        check(state.copy(todos = emptyMap())) {
+            onNode(hasTextEqualTo(s(R.string.widget_empty))).assertExists()
+        }
+        check(LocalState()) {
+            onNode(hasTextEqualTo(s(R.string.widget_sign_in))).assertExists()
+        }
+    }
+}

@@ -17,6 +17,7 @@ source "$(dirname "$0")/lib.sh"
 # エミュレータを起動したことは FAMILY_TODO_BOOTED_AVD で中の実行に伝わり、そちらが止める
 if ! listening 8080; then
   ensure_emulator
+  wait_firebase_emulators_gone
   echo "Firebase エミュレータを起動します"
   cd "$ROOT/firebase"
   exec ./node_modules/.bin/firebase emulators:exec --only firestore,auth --project demo-family-todo \

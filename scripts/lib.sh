@@ -14,6 +14,14 @@ mkdir -p "$LOG_DIR"
 
 listening() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
 
+# 直前に止めた Firebase エミュレータ（別のテストが起動したもの）が、ポートを放すまで待つ
+wait_firebase_emulators_gone() {
+  for _ in $(seq 1 30); do
+    pgrep -f 'cloud-firestore-emulator|firebase emulators' >/dev/null || return 0
+    sleep 1
+  done
+}
+
 # JUnit の XML がある場所を受け取り、スイートごとの件数と、失敗したテストの最初の数行を出す
 junit_summary() { python3 "$ROOT/scripts/junit_summary.py" "$@"; }
 
