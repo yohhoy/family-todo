@@ -39,26 +39,16 @@
             android:theme="@style/Theme.FamilyTodo.Translucent"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- 見出しのタップで開く表示対象の選択（公開しない） -->
+        <!--
+          表示対象の選択。見出しのタップと、ウィジェットを置くときに開く（公開しない）。
+          置くときはホームアプリに代わって OS が開くので、公開しなくても開ける
+        -->
         <activity
             android:name=".widget.WidgetTargetActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@style/Theme.FamilyTodo.Translucent" />
-
-        <!--
-          ウィジェットを置くときの表示対象の選択。ランチャー（別のアプリ）から開かれるので、これだけは公開する。
-          できるのは表示対象を選ぶことだけ。
-        -->
-        <activity-alias
-            android:name=".widget.WidgetConfigureActivity"
-            android:exported="true"
-            android:targetActivity=".widget.WidgetTargetActivity">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity-alias>
 
         <!-- ホーム画面ウィジェット（Glance） -->
         <receiver

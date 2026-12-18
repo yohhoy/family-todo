@@ -224,7 +224,7 @@ class WidgetE2ETest {
         with(app) {
             signInAndCreateFamily()
             val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
-                .setClassName(context, "jp.yoh.android.familytodo.widget.WidgetConfigureActivity")
+                .setClassName(context, "jp.yoh.android.familytodo.widget.WidgetTargetActivity")
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 42)
             ActivityScenario.launchActivityForResult<Activity>(intent).use { scenario ->
                 awaitCompose(hasText(s(R.string.widget_choose_target)))

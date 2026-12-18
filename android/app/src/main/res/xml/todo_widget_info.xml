@@ -4,7 +4,7 @@
   置くときに表示対象を選び、後から見出しのタップでも変えられる。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:configure="jp.yoh.android.familytodo.widget.WidgetConfigureActivity"
+    android:configure="jp.yoh.android.familytodo.widget.WidgetTargetActivity"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="180dp"

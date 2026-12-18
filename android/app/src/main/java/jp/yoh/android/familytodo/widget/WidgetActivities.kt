@@ -101,7 +101,7 @@ private fun Intent.getStringExtraOrNull(key: String): String? = getStringExtra(k
 
 /**
  * ウィジェットの表示対象の選択（設計書5章）。置くとき（設定用 Activity）と、見出しのタップの両方で開く。
- * 置くときはランチャーから開かれるため、manifest の activity-alias だけを公開する。選べるのは表示対象だけ。
+ * 置くときはホームアプリに代わって OS が開くので、どちらの場合も公開しなくてよい（設計書15章）。
  */
 class WidgetTargetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
