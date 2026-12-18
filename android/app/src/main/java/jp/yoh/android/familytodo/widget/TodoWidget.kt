@@ -61,7 +61,6 @@ import jp.yoh.android.familytodo.ui.targetName
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** ウィジェットの見出しに出す状態（設計書5章「更新中」「オフライン」） */
 data class WidgetStatus(val refreshing: Boolean = false, val offline: Boolean = false) {
@@ -104,6 +103,14 @@ class TodoWidget : GlanceAppWidget() {
             val status by WidgetStatus.flow.collectAsState()
             GlanceTheme { WidgetContent(context, appWidgetId, state, status, LocalDate.now(), System.currentTimeMillis()) }
         }
+    }
+
+    /**
+     * ホーム画面から外されたら、表示対象の設定も消す。
+     * レシーバーの onDeleted では行わない（Glance が先に goAsync を使うので、もう一度呼ぶと null が返る）
+     */
+    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+        context.graph.repo.removeWidgets(intArrayOf(GlanceAppWidgetManager(context).getAppWidgetId(glanceId)))
     }
 }
 
@@ -273,16 +280,4 @@ class RefreshAction : ActionCallback {
 
 class TodoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodoWidget()
-
-    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        super.onDeleted(context, appWidgetIds)
-        val pending = goAsync()
-        context.graph.appScope.launch {
-            try {
-                context.graph.repo.removeWidgets(appWidgetIds)
-            } finally {
-                pending.finish()
-            }
-        }
-    }
 }
