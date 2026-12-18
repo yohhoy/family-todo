@@ -248,13 +248,15 @@ async function deleteCategory(request: Request, deps: Deps): Promise<Response> {
   const dest = await fs.get(`${categories}/${moveTo}`);
   if (!dest || dest.data.deleting === true) throw new HttpError(400, "invalid_destination");
 
-  // 2. 削除中の印。以後、ルールによりこのカテゴリへの追加・移動は拒否される
+  // 2. 削除中の印。以後、ルールによりこのカテゴリへの追加・移動は拒否される。
+  //    途中で失敗しても、どの端末も次の取得で「削除を再開」を出せるよう、changedAt も進める
   if (target.data.deleting !== true) {
     await fs.commit([
       fs.update(`${categories}/${categoryId}`, [
         [["deleting"], true],
         [["updatedAt"], SERVER_TIME],
       ]),
+      fs.update(`families/${familyId}`, [[["changedAt"], SERVER_TIME]]),
     ]);
   }
 

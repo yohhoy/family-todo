@@ -36,6 +36,7 @@ class LocalStoreTest {
             ),
             categories = mapOf("c1" to Category("c1", "未分類", 0.0)),
             pending = mapOf("t1" to setOf(Field.DONE, Field.IMPORTANT)),
+            pendingCategories = mapOf("c1" to setOf(CategoryField.NAME)),
             grace = mapOf("t1" to GraceMark(until = 200, sortDone = false, sortImportant = false, sortDoneAt = null)),
             settings = DeviceSettings(
                 sortMode = SortMode.TITLE_DESC,

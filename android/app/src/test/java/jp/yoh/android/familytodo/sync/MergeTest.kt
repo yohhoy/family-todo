@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.sync
 import java.time.LocalDate
 import java.time.ZoneId
 import jp.yoh.android.familytodo.data.Category
+import jp.yoh.android.familytodo.data.CategoryField
 import jp.yoh.android.familytodo.data.DeviceSettings
 import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
@@ -32,6 +33,7 @@ class MergeTest {
         full: Boolean,
         categories: List<Category> = listOf(c1, c2),
         changedAt: Long? = 500,
+        unsentIds: Set<String> = emptySet(),
     ) = Fetched(
         memberUids = listOf("me", "papa"),
         memberNames = mapOf("me" to "ママ", "papa" to "パパ"),
@@ -39,6 +41,7 @@ class MergeTest {
         categories = categories.associateBy { it.id },
         todos = todos,
         full = full,
+        unsentIds = unsentIds,
     )
 
     private val before = LocalState(
@@ -83,6 +86,18 @@ class MergeTest {
         // 基準時刻「以上」で読むので、基準と同じ時刻の TODO が返ってくることがある
         val s = before.merged(fetched(listOf(todo("b", 100)), full = false), now, zone)
         assertEquals(100L, s.cursor)
+    }
+
+    @Test
+    fun clockOfThisDeviceNeverBecomesTheCursor() {
+        // 未送信の書き込みが重なった TODO の updatedAt は端末の時計。1時間進んでいても基準にしない
+        val mine = todo("a", 120 + 3600_000)
+        val incremental = before.merged(fetched(listOf(mine, todo("b", 120)), full = false, unsentIds = setOf("a")), now, zone)
+        assertEquals(120L, incremental.cursor)
+        val onlyMine = before.merged(fetched(listOf(mine), full = false, unsentIds = setOf("a")), now, zone)
+        assertEquals(100L, onlyMine.cursor)
+        val full = before.merged(fetched(listOf(mine, todo("b", 120)), full = true, unsentIds = setOf("a")), now, zone)
+        assertEquals(120L, full.cursor)
     }
 
     @Test
@@ -199,6 +214,19 @@ class MergeTest {
             val s = mine.merged(fetched(listOf(todo("b", 120)), full = full), now, zone)
             assertFalse(full.toString(), "b" in s.todos)
         }
+    }
+
+    @Test
+    fun unsentCategoryChangesAreKept() {
+        val mine = before.copy(
+            categories = mapOf("c1" to c1.copy(name = "スーパー"), "c2" to c2, "new" to Category("new", "旅行", 5.0), "gone" to Category("gone", "旧")),
+            pendingCategories = mapOf("c1" to setOf(CategoryField.NAME), "new" to setOf(CategoryField.NAME)),
+            settings = DeviceSettings(widgetTargets = mapOf(1 to ViewTarget.OfCategory("new"))),
+        )
+        val s = mine.merged(fetched(emptyList(), full = false, categories = listOf(c1.copy(order = 3.0), c2)), now, zone)
+        assertEquals(setOf("c1", "c2", "new"), s.categories.keys) // 未送信でないもの（gone）はサーバーに合わせる
+        assertEquals(Category("c1", "スーパー", 3.0), s.categories["c1"]) // 変えていない順番はサーバーの値
+        assertEquals(ViewTarget.OfCategory("new"), s.settings.widgetTargets[1])
     }
 
     @Test

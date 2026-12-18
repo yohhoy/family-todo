@@ -98,9 +98,12 @@ class ListHistoryCategoryE2ETest {
             val me = appUser()
             Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
             Backend.addTodoAs(me, familyId, "school", "note", "Notebook")
-            Backend.markCategoryDeleting(familyId, "school")
             refresh(untilShown = "Notebook")
-            assertFalse("削除中のカテゴリはタブに出さない", exists(tab("School")))
+            // 一度取得したあとに削除が途中で止まっても、次の取得で気づける
+            Backend.markCategoryDeleting(familyId, "school")
+            tapRefresh()
+            // 削除中のカテゴリはタブに出さない
+            compose.waitUntil(30_000) { !exists(tab("School")) }
 
             openSettings()
             compose.onNodeWithText(s(R.string.category_resume_delete)).performClick()

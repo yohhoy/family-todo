@@ -12,7 +12,7 @@
 | API 37 の Android エミュレータ | E2E、動作確認 | AVD 名は `familytodo_api37` |
 
 うまく動かないとき、よくある原因は次の2つ。
-- Firebase エミュレータが `java -version` で失敗する: Java が `PATH` に無い
+- Firebase エミュレータが `java -version` で失敗する: `JAVA_HOME` が無い（macOS の `/usr/bin/java` は `JAVA_HOME` を見る）。`scripts/` のスクリプトは自分で補い、Claude Code には `.claude/settings.json` の `env` で渡している。自分のターミナルで直接実行するときは、上の `export` が要る
 - Gradle が「SDK location not found」で止まる: `ANDROID_HOME` も `local.properties` も無い
 
 ## テストの実行

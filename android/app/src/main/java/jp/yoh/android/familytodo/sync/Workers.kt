@@ -11,13 +11,14 @@ import com.google.firebase.firestore.Source
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.ApiException
 import jp.yoh.android.familytodo.data.Refs
-import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.isOffline
 import jp.yoh.android.familytodo.data.isPermissionDenied
+import jp.yoh.android.familytodo.data.toCategory
 import jp.yoh.android.familytodo.data.toTodo
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.widget.Widgets
 import jp.yoh.android.familytodo.widget.WidgetStatus
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -49,7 +50,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
 /**
  * 家族への通知（設計書11章「即応性と通信量の改善」の1）。
- * 書き込みがサーバーに届いたことを確かめてから、未送信だった TODO をサーバーから読み直して端末内と突き合わせ、
+ * 書き込みがサーバーに届いたことを確かめてから、未送信だった TODO とカテゴリをサーバーから読み直して端末内と突き合わせ、
  * そのあと Workers の /notify を呼ぶ。
  */
 class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -67,22 +68,32 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
 
         // 未送信だった操作が拒否されていないか、サーバーの内容と突き合わせる
-        val snapshot = store.current().pending
+        val snapshot = store.current()
         var lost = false
-        for ((id, fields) in snapshot) {
-            val server: TodoItem? = try {
-                Refs.todos(db, familyId).document(id).get(Source.SERVER).await().toTodo()
-            } catch (e: Exception) {
-                if (e.isPermissionDenied) return Result.success() // 家族から外された
-                return if (e.isOffline) Result.retry() else Result.failure()
+        try {
+            for ((id, fields) in snapshot.pending) {
+                val server = Refs.todos(db, familyId).document(id).get(Source.SERVER).await().toTodo()
+                store.update { s ->
+                    val r = reconcile(fields, s.todos[id], server)
+                    if (r.lost) lost = true
+                    s.copy(todos = if (r.todo == null) s.todos - id else s.todos + (id to r.todo))
+                }
             }
-            store.update { s ->
-                val r = reconcile(fields, s.todos[id], server)
-                if (r.lost) lost = true
-                s.copy(todos = if (r.todo == null) s.todos - id else s.todos + (id to r.todo))
+            for ((id, fields) in snapshot.pendingCategories) {
+                val server = Refs.categories(db, familyId).document(id).get(Source.SERVER).await().toCategory()
+                store.update { s ->
+                    val (next, categoryLost) = s.withReconciledCategory(id, fields, server)
+                    if (categoryLost) lost = true
+                    next
+                }
             }
+        } catch (e: CancellationException) {
+            throw e // 次の操作で登録し直された
+        } catch (e: Exception) {
+            if (e.isPermissionDenied) return Result.success() // 家族から外された
+            return if (e.isOffline) Result.retry() else Result.failure()
         }
-        store.update { it.withoutChecked(snapshot) }
+        store.update { it.withoutChecked(snapshot.pending, snapshot.pendingCategories) }
         Widgets.updateAll(applicationContext)
         if (lost) {
             Handler(Looper.getMainLooper()).post {

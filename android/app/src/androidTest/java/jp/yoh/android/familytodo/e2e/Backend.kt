@@ -99,14 +99,23 @@ object Backend {
     }
 
     /** 家族の一員として TODO に削除の印を付ける（アプリと同じ形。セキュリティルールを通る） */
-    fun markDeletedAs(user: User, familyId: String, todoId: String) {
+    fun markDeletedAs(user: User, familyId: String, todoId: String) =
+        updateTodoAs(user, familyId, todoId, "deleted", bool(true), serverTime("deletedAt"))
+
+    /** 家族の一員として TODO を重要にする（アプリと同じ形。セキュリティルールを通る） */
+    fun markImportantAs(user: User, familyId: String, todoId: String) =
+        updateTodoAs(user, familyId, todoId, "important", bool(true))
+
+    private fun updateTodoAs(user: User, familyId: String, todoId: String, field: String, value: JSONObject, transform: JSONObject? = null) {
         val family = "$DOCS/families/$familyId"
+        val transforms = JSONArray().put(serverTime("updatedAt"))
+        transform?.let { transforms.put(it) }
         val writes = JSONArray()
             .put(
                 JSONObject()
-                    .put("update", JSONObject().put("name", "$family/todos/$todoId").put("fields", JSONObject().put("deleted", bool(true))))
-                    .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("deleted")))
-                    .put("updateTransforms", JSONArray().put(serverTime("deletedAt")).put(serverTime("updatedAt")))
+                    .put("update", JSONObject().put("name", "$family/todos/$todoId").put("fields", JSONObject().put(field, value)))
+                    .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put(field)))
+                    .put("updateTransforms", transforms)
                     .put("currentDocument", JSONObject().put("exists", true)),
             )
             .put(changedAtWrite(family))
@@ -131,7 +140,7 @@ object Backend {
         request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
     }
 
-    /** カテゴリの削除が途中で止まった状態にする（Worker が deleting を付けたあとに失敗した形）。changedAt は変えない */
+    /** カテゴリの削除が途中で止まった状態にする（Worker が deleting を付けたあとに失敗した形。changedAt も進む） */
     fun markCategoryDeleting(familyId: String, categoryId: String) {
         val write = JSONObject()
             .put(
@@ -140,7 +149,8 @@ object Backend {
                     .put("fields", JSONObject().put("deleting", bool(true))),
             )
             .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("deleting")))
-        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
+        val writes = JSONArray().put(write).put(changedAtWrite("$DOCS/families/$familyId"))
+        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", writes), "Bearer $OWNER")
     }
 
     private fun changedAtWrite(family: String) = JSONObject()

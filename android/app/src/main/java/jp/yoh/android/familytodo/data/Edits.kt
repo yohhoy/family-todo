@@ -9,9 +9,30 @@ package jp.yoh.android.familytodo.data
 fun LocalState.withPending(id: String, fields: Collection<String>): LocalState =
     copy(pending = pending + (id to (pending[id].orEmpty() + fields)))
 
+/** 端末内のカテゴリを差し替え、変えた項目を未送信として記録する */
+fun LocalState.withCategory(category: Category, changed: Collection<String>): LocalState = copy(
+    categories = categories + (category.id to category),
+    pendingCategories = pendingCategories + (category.id to (pendingCategories[category.id].orEmpty() + changed)),
+)
+
 /** 端末内の TODO を差し替え、変えた項目を未送信として記録する */
 fun LocalState.withTodo(todo: TodoItem, changed: Collection<String>): LocalState =
     copy(todos = todos + (todo.id to todo)).withPending(todo.id, changed)
+
+/**
+ * 編集シートで利用者が変えた項目だけを残す。[opened] はシートを開いたときの内容。
+ * 開いている間に家族の変更が届いても、触っていない項目を古い値で書き戻さないため（設計書8章・11章）
+ */
+fun TodoEdit.changedSince(opened: TodoItem): TodoEdit = TodoEdit(
+    title = title?.takeIf { it != opened.title && it.trim() != opened.title },
+    note = note?.takeIf { it != opened.note },
+    categoryId = categoryId?.takeIf { it != opened.categoryId },
+    assigneeUid = assigneeUid?.takeIf { it != opened.assigneeUid },
+    clearAssignee = clearAssignee && opened.assigneeUid != null,
+    dueDate = dueDate?.takeIf { it != opened.dueDate },
+    clearDueDate = clearDueDate && opened.dueDate != null,
+    important = important?.takeIf { it != opened.important },
+)
 
 /**
  * 編集で実際に変わる項目と、その新しい値（Firestore のフィールド名がキー。null は値を消す）。

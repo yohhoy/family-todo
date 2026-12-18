@@ -15,6 +15,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.graph
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +43,29 @@ class FamilyTodoE2ETest {
         // エミュレータ向けのビルド（-Pfamilytodo.useFirebaseEmulators=true）でだけ動かす
         assumeTrue("Firebase エミュレータ向けのビルドではない", BuildConfig.USE_FIREBASE_EMULATORS)
         Backend.reset()
+    }
+
+    /** 編集シートを開いている間に届いた家族の変更は、閉じても元に戻らない（設計書8章・11章） */
+    @Test
+    fun closingTheSheetKeepsFamilyChangesMadeMeanwhile() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            addTodo("Buy milk")
+            val id = Backend.await(what = "Buy milk の保存") {
+                Backend.list("families/$familyId/todos").entries.firstOrNull { it.value["title"] == "Buy milk" }?.key
+            }
+            compose.onNode(row("Buy milk")).performClick()
+            compose.waitUntil(5_000) { exists(hasText(s(R.string.note_hint)) and hasSetTextAction()) }
+            compose.onNode(hasText(s(R.string.note_hint)) and hasSetTextAction()).performTextInput("2 bottles")
+
+            Backend.markImportantAs(appUser(), familyId, id)
+            runBlocking { context.graph.sync.sync() }
+            assertTrue(runBlocking { context.graph.store.current().todos.getValue(id).important })
+
+            closeSheet()
+            val saved = Backend.await(what = "メモの保存") { todoByTitle(familyId, "Buy milk")?.takeIf { it["note"] == "2 bottles" } }
+            assertEquals(true, saved["important"])
+        }
     }
 
     /** TODO の追加、完了と重要（猶予期間、サーバーへの書き込み）、編集、削除 */

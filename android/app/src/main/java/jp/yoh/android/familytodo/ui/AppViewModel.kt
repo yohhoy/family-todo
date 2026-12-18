@@ -224,9 +224,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** カテゴリの削除は Workers が行う（設計書12章）。途中で止まったものも同じ呼び出しで再開する */
     fun deleteCategory(id: String, moveTo: String) = runBusy {
-        graph.api.deleteCategory(id, moveTo, graph.installationId())
-        graph.sync.sync()
-        Widgets.updateAll(getApplication())
+        try {
+            graph.api.deleteCategory(id, moveTo, graph.installationId())
+            repo.forgetCategoryChanges(id)
+        } finally {
+            // 途中で失敗しても取り直し、「削除を再開」を出せるようにする
+            graph.sync.sync()
+            Widgets.updateAll(getApplication())
+        }
     }
 
     fun issueInvite() = runBusy { _invite.value = graph.api.invite() }

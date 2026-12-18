@@ -198,7 +198,7 @@ class TodoRepository(
         require(trimmed.isNotEmpty())
         val ref = Refs.categories(db(), familyId).document()
         val order = (s.categories.values.maxOfOrNull { it.order } ?: -1.0) + 1.0
-        store.update { it.copy(categories = it.categories + (ref.id to Category(ref.id, trimmed, order))) }
+        store.update { it.withCategory(Category(ref.id, trimmed, order), listOf(CategoryField.NAME)) }
         batch(familyId) { b ->
             b.set(
                 ref,
@@ -220,7 +220,7 @@ class TodoRepository(
         val trimmed = name.trim().limit(Limits.CATEGORY_NAME)
         val c = s.categories[id] ?: return
         if (trimmed.isEmpty() || trimmed == c.name || c.deleting) return
-        store.update { it.copy(categories = it.categories + (id to c.copy(name = trimmed))) }
+        store.update { st -> st.categories[id]?.let { st.withCategory(it.copy(name = trimmed), listOf(CategoryField.NAME)) } ?: st }
         batch(familyId) { b ->
             b.update(Refs.categories(db(), familyId).document(id), CategoryField.NAME, trimmed, CategoryField.UPDATED_AT, FieldValue.serverTimestamp())
         }
@@ -232,13 +232,16 @@ class TodoRepository(
         val (_, familyId, s) = session()
         val newOrders = s.categoryOrdersAfterMove(id, delta)
         if (newOrders.isEmpty()) return
+        // 削除中のカテゴリはルールで書き換えられないので、サーバーには書かず、未送信にも記録しない
+        val written = newOrders.filterKeys { s.categories[it]?.deleting != true }
         store.update { st ->
-            st.copy(categories = st.categories + newOrders.mapNotNull { (cid, o) -> st.categories[cid]?.let { cid to it.copy(order = o) } })
+            newOrders.entries.fold(st) { acc, (cid, o) ->
+                val c = acc.categories[cid]?.copy(order = o) ?: return@fold acc
+                if (cid in written) acc.withCategory(c, listOf(CategoryField.ORDER)) else acc.copy(categories = acc.categories + (cid to c))
+            }
         }
         batch(familyId) { b ->
-            for ((cid, o) in newOrders) {
-                // 削除中のカテゴリはルールで書き換えられないので、並べ替えからも外す
-                if (s.categories[cid]?.deleting == true) continue
+            for ((cid, o) in written) {
                 b.update(Refs.categories(db(), familyId).document(cid), CategoryField.ORDER, o, CategoryField.UPDATED_AT, FieldValue.serverTimestamp())
             }
         }
@@ -258,6 +261,11 @@ class TodoRepository(
             .commit()
             .addOnFailureListener { Log.w(TAG, "nickname rejected: ${it.javaClass.simpleName}") }
         afterChange(s.settings.graceSeconds)
+    }
+
+    /** Workers がカテゴリを削除したあと、そのカテゴリへの未送信の記録を消す（自分で消したので、突き合わせの対象にしない） */
+    suspend fun forgetCategoryChanges(id: String) {
+        store.update { it.copy(pendingCategories = it.pendingCategories - id) }
     }
 
     suspend fun setSortMode(mode: SortMode) {

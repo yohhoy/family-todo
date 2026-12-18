@@ -221,6 +221,27 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect((await call("/categories/delete", "alice", { categoryId: "home", moveToCategoryId: "gone" })).status).toBe(400);
   });
 
+  it("leaves a half-deleted category visible to every device so it can be resumed", async () => {
+    const familyId = await createFamily();
+    const shop = `families/${familyId}/categories/shop`;
+    await fs.commit([
+      fs.set(shop, { name: "買い物", order: 1, deleting: false }),
+      fs.set(`families/${familyId}/categories/home`, { name: "家", order: 2, deleting: false }),
+    ]);
+    const changedAt = async () => ((await fs.get(`families/${familyId}`))?.data.changedAt as Date).getTime();
+    const before = await changedAt();
+    // 削除中の印を付けたあと、TODO を移すところで失敗させる
+    const broken = new Firestore(PROJECT, async () => "owner", `http://${HOST}/v1`);
+    broken.runQuery = async () => {
+      throw new Error("unavailable");
+    };
+    deps = { ...deps, fs: broken };
+    expect((await call("/categories/delete", "alice", { categoryId: "shop", moveToCategoryId: "home" })).status).toBe(500);
+    expect((await fs.get(shop))?.data.deleting).toBe(true);
+    // changedAt が進まないと、端末はカテゴリを読み直さず「削除を再開」を出せない（設計書12章）
+    expect(await changedAt()).toBeGreaterThan(before);
+  });
+
   /** TODO を n 件まとめて作る（1回の書き込みは400件まで） */
   async function createTodos(familyId: string, n: number, data: Record<string, unknown>) {
     const writes = Array.from({ length: n }, (_, i) => fs.set(`families/${familyId}/todos/many${i}`, data));

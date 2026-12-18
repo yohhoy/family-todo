@@ -24,7 +24,7 @@ class EditsTest {
 
     @Test
     fun closingTheSheetWithoutChangesWritesNothing() {
-        // 編集シートは閉じたときに全項目の値を渡す（EditTodoSheet）。変わっていなければ何も書かない
+        // 全項目の値を渡しても、変わっていなければ何も書かない
         val asShown = TodoEdit(
             title = old.title, note = old.note, categoryId = old.categoryId,
             assigneeUid = old.assigneeUid, clearAssignee = false,
@@ -34,6 +34,35 @@ class EditsTest {
         val none = old.copy(assigneeUid = null, dueDate = null)
         val noneShown = asShown.copy(assigneeUid = null, clearAssignee = true, dueDate = null, clearDueDate = true)
         assertTrue(noneShown.changesFrom(none).isEmpty())
+    }
+
+    @Test
+    fun familyChangesWhileTheSheetIsOpenAreNotWrittenBack() {
+        // シートを開いている間に、家族がメモ以外のすべての項目を変えた
+        val current = old.copy(title = "豆乳", categoryId = "c2", assigneeUid = null, dueDate = null, important = true)
+        val sheet = TodoEdit(
+            title = old.title, note = "2本", categoryId = old.categoryId,
+            assigneeUid = old.assigneeUid, clearAssignee = false,
+            dueDate = old.dueDate, clearDueDate = false, important = old.important,
+        )
+        // 書くのは自分が変えたメモだけ
+        assertEquals(mapOf(Field.NOTE to "2本"), sheet.changedSince(old).changesFrom(current))
+        // 題名の前後に空白が付いただけなら、変えていないのと同じ
+        assertTrue(sheet.copy(title = " 牛乳 ", note = old.note).changedSince(old).isEmpty())
+        // もともと無かった割当者と期限日を、開いている間に家族が付けた
+        val none = old.copy(assigneeUid = null, dueDate = null)
+        val noneSheet = sheet.copy(note = old.note, assigneeUid = null, clearAssignee = true, dueDate = null, clearDueDate = true)
+        assertTrue(noneSheet.changedSince(none).isEmpty())
+    }
+
+    @Test
+    fun everyFieldChangedInTheSheetIsKept() {
+        val set = TodoEdit(
+            title = "卵", note = "", categoryId = "c2", assigneeUid = "me", dueDate = "2026-12-24", important = true,
+        )
+        assertEquals(set, set.changedSince(old))
+        val cleared = TodoEdit(clearAssignee = true, clearDueDate = true)
+        assertEquals(cleared, cleared.changedSince(old))
     }
 
     @Test

@@ -2,9 +2,9 @@ package jp.yoh.android.familytodo.sync
 
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
 import com.google.firebase.messaging.FirebaseMessaging
 import java.time.Instant
@@ -16,7 +16,6 @@ import jp.yoh.android.familytodo.data.LocalStore
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.Refs
 import jp.yoh.android.familytodo.data.TodoItem
-import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.data.isOffline
 import jp.yoh.android.familytodo.data.isPermissionDenied
 import jp.yoh.android.familytodo.data.toCategory
@@ -122,7 +121,7 @@ class SyncEngine(
             .documents.mapNotNull { it.toCategory() }.associateBy { it.id }
 
         val todosRef = Refs.todos(firestore, familyId)
-        val fetched: List<TodoItem>
+        val docs: List<DocumentSnapshot>
         if (needFull) {
             val startOfToday = Ordering.startOfDay(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate())
             val undone = todosRef.whereEqualTo(Field.DONE, false).get(Source.SERVER).await()
@@ -131,15 +130,18 @@ class SyncEngine(
                 .whereGreaterThanOrEqualTo(Field.DONE_AT, startOfToday.toTimestamp())
                 .orderBy(Field.DONE_AT, Query.Direction.DESCENDING)
                 .get(Source.SERVER).await()
-            fetched = undone.todos() + doneToday.todos()
+            docs = undone.documents + doneToday.documents
         } else {
             // 基準時刻「以上」で絞り、同じ時刻の取りこぼしを防ぐ（重複は ID で除かれる）
-            fetched = todosRef.whereGreaterThanOrEqualTo(Field.UPDATED_AT, cursor.toTimestamp())
-                .get(Source.SERVER).await().todos()
+            docs = todosRef.whereGreaterThanOrEqualTo(Field.UPDATED_AT, cursor.toTimestamp())
+                .get(Source.SERVER).await().documents
         }
 
+        // サーバー指定の読み取りでも、端末の未送信の書き込みは重なって返る
+        val unsentIds = docs.filter { it.metadata.hasPendingWrites() }.map { it.id }.toSet()
+        val todos = docs.mapNotNull { it.toTodo() }
         store.update {
-            it.merged(Fetched(memberUids, memberNames, changedAt, categories, fetched, full = needFull), now)
+            it.merged(Fetched(memberUids, memberNames, changedAt, categories, todos, full = needFull, unsentIds), now)
         }
         ensureTopic(familyId)
         return SyncResult.Ok(changed = true)
@@ -166,8 +168,6 @@ class SyncEngine(
             Log.w(TAG, "topic subscription failed: ${e.javaClass.simpleName}")
         }
     }
-
-    private fun QuerySnapshot.todos(): List<TodoItem> = documents.mapNotNull { it.toTodo() }
 
     companion object {
         private const val TAG = "SyncEngine"
@@ -211,6 +211,8 @@ data class Fetched(
     val categories: Map<String, Category>,
     val todos: List<TodoItem>,
     val full: Boolean,
+    /** [todos] のうち、自分の未送信の書き込みが重なって返ってきたもの */
+    val unsentIds: Set<String> = emptySet(),
 )
 
 /** 読んだ内容を端末内に取り込む */
@@ -231,12 +233,16 @@ fun LocalState.merged(f: Fetched, now: Long, zone: ZoneId = ZoneId.systemDefault
         val local = todos[id] ?: continue
         merged[id] = merged[id]?.withFieldsOf(local, fields) ?: local
     }
-    val cursor = maxOf(f.todos.maxOfOrNull { it.updatedAt } ?: 0L, if (f.full) 0L else cursor ?: 0L)
-        .takeIf { it > 0 } ?: f.changedAt
-    // 表示中のカテゴリが消えたウィジェットは「すべて」に戻す（設計書5章）
-    val widgetTargets = settings.widgetTargets.mapValues { (_, target) ->
-        if (target is ViewTarget.OfCategory && target.categoryId !in f.categories) ViewTarget.All else target
+    // カテゴリも、未送信の追加と変更は端末内の値を残す
+    val mergedCategories = f.categories.toMutableMap()
+    for ((id, fields) in pendingCategories) {
+        val local = categories[id] ?: continue
+        mergedCategories[id] = mergedCategories[id]?.withFieldsOf(local, fields) ?: local
     }
+    // 未送信の書き込みが重なった TODO の updatedAt は端末の時計による見積もりなので、基準時刻に使わない
+    // （時計が進んでいると、その後の家族の変更を取りこぼす。設計書11章）
+    val newest = f.todos.filter { it.id !in f.unsentIds }.maxOfOrNull { it.updatedAt } ?: 0L
+    val cursor = maxOf(newest, if (f.full) 0L else cursor ?: 0L).takeIf { it > 0 } ?: f.changedAt
     return copy(
         notMember = false,
         memberUids = f.memberUids,
@@ -245,7 +251,5 @@ fun LocalState.merged(f: Fetched, now: Long, zone: ZoneId = ZoneId.systemDefault
         cursor = cursor,
         lastSyncAt = now,
         todos = merged,
-        categories = f.categories,
-        settings = settings.copy(widgetTargets = widgetTargets),
-    ).pruned(now, zone)
+    ).withCategories(mergedCategories).pruned(now, zone)
 }

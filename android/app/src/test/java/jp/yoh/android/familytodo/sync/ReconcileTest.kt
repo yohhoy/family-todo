@@ -1,8 +1,12 @@
 package jp.yoh.android.familytodo.sync
 
+import jp.yoh.android.familytodo.data.Category
+import jp.yoh.android.familytodo.data.CategoryField
+import jp.yoh.android.familytodo.data.DeviceSettings
 import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.ViewTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -117,6 +121,44 @@ class ReconcileTest {
         assertFalse(reconcile(setOf(Field.TITLE), null, base).lost)
     }
 
+    // ----- カテゴリ -----
+
+    private val shop = Category("c1", "買い物", 1.0)
+    private val renamed = LocalState(
+        categories = mapOf("c1" to shop.copy(name = "スーパー")),
+        settings = DeviceSettings(widgetTargets = mapOf(1 to ViewTarget.OfCategory("c1"))),
+    )
+
+    @Test
+    fun acceptedCategoryChangeIsNotLost() {
+        val server = shop.copy(name = "スーパー", order = 2.0) // 順番はほかの人が変えた
+        val (s, lost) = renamed.withReconciledCategory("c1", setOf(CategoryField.NAME), server)
+        assertFalse(lost)
+        assertEquals(server, s.categories["c1"])
+        assertEquals(ViewTarget.OfCategory("c1"), s.settings.widgetTargets[1])
+    }
+
+    @Test
+    fun rejectedCategoryChangeIsLostAndReverted() {
+        // 削除処理中のカテゴリは名前を変えられない
+        val server = shop.copy(deleting = true)
+        val (s, lost) = renamed.withReconciledCategory("c1", setOf(CategoryField.NAME), server)
+        assertTrue(lost)
+        assertEquals(server, s.categories["c1"])
+        // 並べ替えが拒否された
+        assertTrue(renamed.withReconciledCategory("c1", setOf(CategoryField.ORDER), shop.copy(order = 9.0)).second)
+    }
+
+    @Test
+    fun changeToADeletedCategoryIsLostAndTheCategoryIsDropped() {
+        val (s, lost) = renamed.withReconciledCategory("c1", setOf(CategoryField.NAME), null)
+        assertTrue(lost)
+        assertTrue(s.categories.isEmpty())
+        assertEquals(ViewTarget.All, s.settings.widgetTargets[1])
+        // すでに端末内に無ければ知らせない
+        assertFalse(s.withReconciledCategory("c1", setOf(CategoryField.NAME), null).second)
+    }
+
     @Test
     fun keepsOperationsMadeWhileChecking() {
         val checked = mapOf("a" to setOf(Field.DONE), "b" to setOf(Field.TITLE))
@@ -126,7 +168,9 @@ class ReconcileTest {
                 "b" to setOf(Field.TITLE, Field.NOTE), // 確かめている間にメモも変えた → 残す
                 "c" to setOf(Field.IMPORTANT), // 確かめている間の新しい操作 → 残す
             ),
-        ).withoutChecked(checked)
+            pendingCategories = mapOf("c1" to setOf(CategoryField.NAME), "c2" to setOf(CategoryField.NAME, CategoryField.ORDER)),
+        ).withoutChecked(checked, mapOf("c1" to setOf(CategoryField.NAME), "c2" to setOf(CategoryField.NAME)))
         assertEquals(setOf("b", "c"), s.pending.keys)
+        assertEquals(setOf("c2"), s.pendingCategories.keys)
     }
 }

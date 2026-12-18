@@ -119,6 +119,8 @@ data class LocalState(
     val categories: Map<String, Category> = emptyMap(),
     /** 未送信の操作。TODO の ID ごとに、自分が変えた項目名（設計書11章「即応性と通信量の改善」の1） */
     val pending: Map<String, Set<String>> = emptyMap(),
+    /** 未送信のカテゴリの追加・名前の変更・並べ替え。形は [pending] と同じ */
+    val pendingCategories: Map<String, Set<String>> = emptyMap(),
     val grace: Map<String, GraceMark> = emptyMap(),
     val settings: DeviceSettings = DeviceSettings(),
 ) {

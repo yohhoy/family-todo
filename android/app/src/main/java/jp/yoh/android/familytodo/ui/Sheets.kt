@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -55,7 +56,9 @@ import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.NewTodo
 import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.changedSince
 import jp.yoh.android.familytodo.data.limit
+import kotlinx.serialization.json.Json
 
 /** 途中の高さで止めず、開くと全体を出すシート */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,6 +154,12 @@ fun AddTodoSheet(
     }
 }
 
+/** 画面の回転などで作り直されても、編集シートを開いたときの内容を保つ */
+private val TodoItemSaver = Saver<TodoItem, String>(
+    save = { Json.encodeToString(TodoItem.serializer(), it) },
+    restore = { Json.decodeFromString(TodoItem.serializer(), it) },
+)
+
 /**
  * 編集シート（設計書3章）。保存ボタンは置かず、シートを閉じると変更を自動で保存する。下部に「削除」。
  */
@@ -164,6 +173,8 @@ fun EditTodoSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // 開いたときの内容。開いている間に家族の変更が届くと todo は変わるので、保存のときはこれと比べる
+    val opened = rememberSaveable(todo.id, saver = TodoItemSaver) { todo }
     var title by rememberSaveable(todo.id) { mutableStateOf(todo.title) }
     var note by rememberSaveable(todo.id) { mutableStateOf(todo.note) }
     var categoryId by rememberSaveable(todo.id) { mutableStateOf<String?>(todo.categoryId) }
@@ -173,7 +184,7 @@ fun EditTodoSheet(
     var confirmDelete by remember { mutableStateOf(false) }
 
     fun saveAndClose() {
-        // シートの値をそのまま渡す。変わった項目だけを書くのは TodoRepository（TodoEdit.changesFrom）
+        // シートで変えた項目だけを渡す
         onSave(
             TodoEdit(
                 title = title,
@@ -184,7 +195,7 @@ fun EditTodoSheet(
                 dueDate = due,
                 clearDueDate = due == null,
                 important = important,
-            ),
+            ).changedSince(opened),
         )
         onDismiss()
     }
