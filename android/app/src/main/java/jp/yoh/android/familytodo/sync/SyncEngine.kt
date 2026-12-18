@@ -7,7 +7,8 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
 import com.google.firebase.messaging.FirebaseMessaging
-import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
 import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
@@ -122,7 +123,7 @@ class SyncEngine(
         val todosRef = Refs.todos(firestore, familyId)
         val fetched: List<TodoItem>
         if (needFull) {
-            val startOfToday = Ordering.startOfDay(LocalDate.now())
+            val startOfToday = Ordering.startOfDay(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate())
             val undone = todosRef.whereEqualTo(Field.DONE, false).get(Source.SERVER).await()
             // 複合インデックス (done 昇順, doneAt 降順) に合わせて doneAt の新しい順に並べる（設計書13章）
             val doneToday = todosRef.whereEqualTo(Field.DONE, true)
@@ -177,9 +178,9 @@ class SyncEngine(
     }
 }
 
-/** 昨日以前に完了した TODO と、期限の切れた猶予期間を端末内から除く */
-fun LocalState.pruned(now: Long): LocalState {
-    val startOfToday = Ordering.startOfDay(LocalDate.now())
+/** 昨日以前に完了した TODO と、期限の切れた猶予期間を端末内から除く。「今日」は [now] の [zone] での日付 */
+fun LocalState.pruned(now: Long, zone: ZoneId = ZoneId.systemDefault()): LocalState {
+    val startOfToday = Ordering.startOfDay(Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), zone)
     val keep = todos.filterValues { t ->
         !t.done || (t.doneAt ?: Long.MAX_VALUE) >= startOfToday || t.id in pending
     }
@@ -194,8 +195,12 @@ fun LocalState.needsFullFetch(now: Long): Boolean =
     cursor == null || now - lastSyncAt > SyncEngine.FULL_REFETCH_AFTER_MS
 
 /** 家族の changedAt が前回と同じとき: メンバーだけ反映する */
-fun LocalState.unchanged(memberUids: List<String>, memberNames: Map<String, String>, now: Long): LocalState =
-    copy(memberUids = memberUids, memberNames = memberNames, lastSyncAt = now, notMember = false).pruned(now)
+fun LocalState.unchanged(
+    memberUids: List<String>,
+    memberNames: Map<String, String>,
+    now: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): LocalState = copy(memberUids = memberUids, memberNames = memberNames, lastSyncAt = now, notMember = false).pruned(now, zone)
 
 /** サーバーから読んだ内容。full なら todos は未完了と今日の完了の全件、そうでなければ基準時刻以降に更新された分 */
 data class Fetched(
@@ -208,7 +213,7 @@ data class Fetched(
 )
 
 /** 読んだ内容を端末内に取り込む */
-fun LocalState.merged(f: Fetched, now: Long): LocalState {
+fun LocalState.merged(f: Fetched, now: Long, zone: ZoneId = ZoneId.systemDefault()): LocalState {
     val merged = if (f.full) {
         f.todos.filter { !it.deleted }.associateBy { it.id }.toMutableMap()
     } else {
@@ -241,7 +246,7 @@ fun LocalState.merged(f: Fetched, now: Long): LocalState {
         todos = merged,
         categories = f.categories,
         settings = settings.copy(widgetTargets = widgetTargets),
-    ).pruned(now)
+    ).pruned(now, zone)
 }
 
 /** fields に挙げた項目だけを local の値にする */

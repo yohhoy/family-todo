@@ -1,9 +1,12 @@
 package jp.yoh.android.familytodo.sync
 
+import java.time.LocalDate
+import java.time.ZoneId
 import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.DeviceSettings
 import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
@@ -15,7 +18,8 @@ import org.junit.Test
 
 /** 取得した内容を端末内に取り込む（SyncEngine） */
 class MergeTest {
-    private val now = System.currentTimeMillis()
+    private val zone = ZoneId.of("Asia/Tokyo")
+    private val now = Ordering.startOfDay(LocalDate.of(2026, 12, 18), zone) + 10 * 3600_000L
     private val day = 24L * 3600 * 1000
     private val c1 = Category("c1", "買い物")
     private val c2 = Category("c2", "学校")
@@ -54,6 +58,7 @@ class MergeTest {
         val s = before.merged(
             fetched(listOf(todo("b", 120, title = "b2"), todo("a", 130, deleted = true), todo("c", 110)), full = false),
             now,
+            zone,
         )
         assertEquals(setOf("b", "c"), s.todos.keys)
         assertEquals("b2", s.todos.getValue("b").title)
@@ -68,7 +73,7 @@ class MergeTest {
 
     @Test
     fun incrementalFetchWithNothingNewKeepsTheCursor() {
-        val s = before.merged(fetched(emptyList(), full = false), now)
+        val s = before.merged(fetched(emptyList(), full = false), now, zone)
         assertEquals(setOf("a", "b"), s.todos.keys)
         assertEquals(100L, s.cursor)
     }
@@ -76,21 +81,21 @@ class MergeTest {
     @Test
     fun cursorNeverGoesBackOnAnIncrementalFetch() {
         // 基準時刻「以上」で読むので、基準と同じ時刻の TODO が返ってくることがある
-        val s = before.merged(fetched(listOf(todo("b", 100)), full = false), now)
+        val s = before.merged(fetched(listOf(todo("b", 100)), full = false), now, zone)
         assertEquals(100L, s.cursor)
     }
 
     @Test
     fun fullFetchReplacesEverythingAndResetsTheCursor() {
         val old = before.copy(cursor = 9_999)
-        val s = old.merged(fetched(listOf(todo("x", 70), todo("y", 80, deleted = true)), full = true), now)
+        val s = old.merged(fetched(listOf(todo("x", 70), todo("y", 80, deleted = true)), full = true), now, zone)
         assertEquals(setOf("x"), s.todos.keys) // 端末にだけあった a と b は消える
         assertEquals(80L, s.cursor) // 取り直した内容から決め直す（前の基準は使わない）
     }
 
     @Test
     fun emptyFullFetchUsesChangedAtAsTheCursor() {
-        val s = before.merged(fetched(emptyList(), full = true, changedAt = 500), now)
+        val s = before.merged(fetched(emptyList(), full = true, changedAt = 500), now, zone)
         assertTrue(s.todos.isEmpty())
         assertEquals(500L, s.cursor)
     }
@@ -107,7 +112,7 @@ class MergeTest {
                 ),
             ),
         )
-        val s = withWidgets.merged(fetched(emptyList(), full = false, categories = listOf(c1)), now)
+        val s = withWidgets.merged(fetched(emptyList(), full = false, categories = listOf(c1)), now, zone)
         assertEquals(
             mapOf(1 to ViewTarget.OfCategory("c1"), 2 to ViewTarget.All, 3 to ViewTarget.Mine),
             s.settings.widgetTargets,
@@ -118,13 +123,13 @@ class MergeTest {
     @Test
     fun mergeAlsoPrunes() {
         val yesterdayDone = todo("old", 120).copy(done = true, doneAt = now - 2 * day)
-        val s = before.merged(fetched(listOf(yesterdayDone), full = false), now)
+        val s = before.merged(fetched(listOf(yesterdayDone), full = false), now, zone)
         assertFalse("old" in s.todos)
     }
 
     @Test
     fun unchangedOnlyUpdatesMembers() {
-        val s = before.unchanged(listOf("me", "papa"), mapOf("papa" to "パパ"), now)
+        val s = before.unchanged(listOf("me", "papa"), mapOf("papa" to "パパ"), now, zone)
         assertEquals(before.todos, s.todos)
         assertEquals(before.cursor, s.cursor)
         assertEquals(before.changedAt, s.changedAt)
@@ -161,7 +166,7 @@ class MergeTest {
         )
         val server = todo("b", 120, title = "古い題名").copy(note = "パパのメモ")
         for (full in listOf(false, true)) {
-            val t = mine.merged(fetched(listOf(server), full = full), now).todos.getValue("b")
+            val t = mine.merged(fetched(listOf(server), full = full), now, zone).todos.getValue("b")
             assertEquals("自分の題名", t.title)
             assertTrue(t.done)
             assertEquals("me", t.doneBy)
@@ -174,7 +179,7 @@ class MergeTest {
     fun unsentNewTodoIsKeptOnAFullFetch() {
         // 自分が追加して、まだサーバーに届いていない TODO
         val mine = before.copy(todos = before.todos + ("new" to todo("new", 0)), pending = mapOf("new" to setOf(Field.TITLE)))
-        val s = mine.merged(fetched(listOf(todo("a", 50)), full = true), now)
+        val s = mine.merged(fetched(listOf(todo("a", 50)), full = true), now, zone)
         assertEquals(setOf("a", "new"), s.todos.keys)
     }
 
@@ -182,7 +187,7 @@ class MergeTest {
     fun unsentTodoIsKeptEvenIfDeletedOnTheServer() {
         // 決着は送信後の突き合わせで付ける（そこで「保存できませんでした」を出す）
         val mine = before.copy(pending = mapOf("b" to setOf(Field.IMPORTANT)))
-        val s = mine.merged(fetched(listOf(todo("b", 120, deleted = true)), full = false), now)
+        val s = mine.merged(fetched(listOf(todo("b", 120, deleted = true)), full = false), now, zone)
         assertTrue("b" in s.todos)
     }
 
@@ -191,7 +196,7 @@ class MergeTest {
         // 削除は端末内から先に除いてある。サーバーにまだ届いていなければ、取得で返ってくる
         val mine = before.copy(todos = before.todos - "b", pending = mapOf("b" to setOf(Field.DELETED)))
         for (full in listOf(false, true)) {
-            val s = mine.merged(fetched(listOf(todo("b", 120)), full = full), now)
+            val s = mine.merged(fetched(listOf(todo("b", 120)), full = full), now, zone)
             assertFalse(full.toString(), "b" in s.todos)
         }
     }
@@ -199,7 +204,7 @@ class MergeTest {
     @Test
     fun todosWithoutUnsentChangesStillFollowTheServer() {
         val mine = before.copy(pending = mapOf("a" to setOf(Field.TITLE)))
-        val s = mine.merged(fetched(listOf(todo("b", 120, title = "b2")), full = false), now)
+        val s = mine.merged(fetched(listOf(todo("b", 120, title = "b2")), full = false), now, zone)
         assertEquals("b2", s.todos.getValue("b").title)
     }
 }

@@ -52,6 +52,15 @@ class OrderingTest {
     }
 
     @Test
+    fun titleOrderIsDictionaryOrderNotCodePointOrder() {
+        // 文字コード順なら "B" < "a"、「あめ」< 「アイス」。辞書順では逆になる
+        val latin = state(todo("upper", 0.0, { it.copy(title = "B") }), todo("lower", 1.0, { it.copy(title = "a") }))
+        assertEquals(listOf("lower", "upper"), ids(latin, SortMode.TITLE_ASC))
+        val kana = state(todo("hira", 0.0, { it.copy(title = "あめ") }), todo("kata", 1.0, { it.copy(title = "アイス") }))
+        assertEquals(listOf("kata", "hira"), ids(kana, SortMode.TITLE_ASC))
+    }
+
+    @Test
     fun sameOrderFallsBackToCreatedAt() {
         val s = state(
             todo("late", 1.0, { it.copy(createdAt = 20) }),
@@ -83,6 +92,35 @@ class OrderingTest {
             grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = true, sortImportant = false, sortDoneAt = now - 1)),
         )
         assertEquals(listOf("a", "x"), ids(s))
+    }
+
+    @Test
+    fun graceKeepsANewlyImportantRowInPlaceUntilItExpires() {
+        // 重要にした直後は「その他」の元の位置に残り、期間が過ぎたら「重要」の先頭へ移る（設計書6章）
+        val starred = todo("x", 1.0, { it.copy(important = true) })
+        val s = state(
+            todo("a", 0.0),
+            starred,
+            todo("b", 2.0),
+            todo("imp", 3.0, { it.copy(important = true) }),
+            grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = false, sortDoneAt = null)),
+        )
+        val during = Ordering.rows(s, ViewTarget.All, SortMode.MANUAL, today, now, collator, zone)
+        assertEquals(listOf("imp", "a", "x", "b"), during.map { it.todo.id })
+        assertEquals(TodoGroup.OTHER, during.first { it.todo.id == "x" }.group)
+        assertEquals(listOf("x", "imp", "a", "b"), ids(s.copy(grace = emptyMap())))
+    }
+
+    @Test
+    fun graceKeepsAnUnstarredRowAmongTheImportantOnes() {
+        val unstarred = todo("x", 0.0)
+        val s = state(
+            todo("imp", 1.0, { it.copy(important = true) }),
+            unstarred,
+            todo("a", -1.0),
+            grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = true, sortDoneAt = null)),
+        )
+        assertEquals(listOf("x", "imp", "a"), ids(s))
     }
 
     @Test
@@ -123,5 +161,12 @@ class OrderingTest {
         assertEquals(false, second.sortDone)
         assertEquals(now + 6000, second.until)
         assertNull(Ordering.graceFor(t, null, now, 0))
+        // 重要の切り替えでも、最初に切り替える前の値を引き継ぐ
+        val starred = Ordering.graceFor(t, null, now, 5)!!.let { g ->
+            Ordering.graceFor(t.copy(important = true), g, now + 1000, 5)!!
+        }
+        assertEquals(false, starred.sortImportant)
+        val expired = Ordering.graceFor(t.copy(important = true), first, now + 6000, 5)!!
+        assertEquals(true, expired.sortImportant) // 期間が切れていたら新しく付け直す
     }
 }
