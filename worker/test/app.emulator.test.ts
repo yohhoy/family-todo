@@ -7,7 +7,8 @@ import { type Deps, handleRequest, purgeDeletedTodos } from "../src/app";
 import { Firestore, SERVER_TIME } from "../src/firestore";
 import type { VerifiedUser } from "../src/jwt";
 
-const HOST = process.env.FIRESTORE_EMULATOR_HOST;
+// vitest は Node.js で動く（tsconfig は Workers の型だけを読むので、process の型は自前で書く）
+const HOST = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FIRESTORE_EMULATOR_HOST;
 const PROJECT = "demo-family-todo";
 
 const users: Record<string, VerifiedUser> = {
@@ -35,7 +36,7 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
       }),
       deps,
     );
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    return { status: res.status, body: await res.json<Record<string, unknown>>() };
   }
 
   beforeEach(async () => {

@@ -26,7 +26,7 @@ describe("sendFamilyUpdate", () => {
   it("omits the sender when unknown (e.g. a member joined)", async () => {
     const { sent, fetcher } = capture();
     await sendFamilyUpdate("proj", "t", "fam1", null, fetcher);
-    expect(JSON.parse(sent[0]!.init.body as string).message.data).toEqual({ type: "changed" });
+    expect((JSON.parse(sent[0]!.init.body as string) as { message: { data: unknown } }).message.data).toEqual({ type: "changed" });
   });
 
   it("throws when FCM refuses", async () => {

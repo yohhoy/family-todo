@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # テストをまとめて流し、結果を要約して出す。詳しいログは $TMPDIR/family-todo-check/ に残る。
 #
-#   scripts/check.sh            # quick: Android 単体と lint、Worker の型検査と単体
+#   scripts/check.sh            # quick: Android 単体と lint、Worker の型検査と ESLint と単体
 #   scripts/check.sh full       # quick に加えて、Worker の結合テストと Firestore ルールのテスト（Firebase エミュレータ）
 #   scripts/check.sh e2e        # E2E（scripts/e2e.sh。エミュレータが無ければ起動し、終われば止める）
 #   scripts/check.sh all        # full と e2e
@@ -45,7 +45,7 @@ android_unit() {
 }
 
 worker_unit() {
-  run worker-unit bash -c "cd '$ROOT/worker' && npm run -s typecheck && npm test"
+  run worker-unit bash -c "cd '$ROOT/worker' && npm run -s typecheck && npm run -s lint && npm test"
   local ok=$?
   vitest_summary "$LOG_DIR/worker-unit.log"
   [ $ok -eq 0 ] || show_errors "$LOG_DIR/worker-unit.log"

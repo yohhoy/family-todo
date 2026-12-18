@@ -59,7 +59,7 @@ async function getPublicKey(kid: string, fetcher: typeof fetch, now: number): Pr
   }
   const res = await fetcher(SECURETOKEN_JWKS_URL);
   if (!res.ok) throw new Error(`jwks fetch failed: ${res.status}`);
-  const body = (await res.json()) as { keys?: JsonWebKey[] };
+  const body = await res.json<{ keys?: JsonWebKey[] }>();
   const keys = new Map<string, CryptoKey>();
   for (const jwk of body.keys ?? []) {
     const id = (jwk as { kid?: string }).kid;
@@ -90,8 +90,8 @@ export async function verifyIdToken(
   let payload: Record<string, unknown>;
   let signature: Uint8Array<ArrayBuffer>;
   try {
-    header = JSON.parse(decoder.decode(base64UrlDecode(h)));
-    payload = JSON.parse(decoder.decode(base64UrlDecode(p)));
+    header = JSON.parse(decoder.decode(base64UrlDecode(h))) as typeof header;
+    payload = JSON.parse(decoder.decode(base64UrlDecode(p))) as typeof payload;
     signature = base64UrlDecode(s);
   } catch {
     return null;
@@ -116,7 +116,8 @@ export function verifyEmulatorIdToken(token: string, projectId: string, nowMs: n
   try {
     const header = JSON.parse(decoder.decode(base64UrlDecode(parts[0]!))) as { alg?: string };
     if (header.alg !== "none") return null;
-    return checkClaims(JSON.parse(decoder.decode(base64UrlDecode(parts[1]!))), projectId, nowMs);
+    const payload = JSON.parse(decoder.decode(base64UrlDecode(parts[1]!))) as Record<string, unknown>;
+    return checkClaims(payload, projectId, nowMs);
   } catch {
     return null;
   }
@@ -180,7 +181,7 @@ export async function getAccessToken(
   }
   let sa: ServiceAccount;
   try {
-    sa = JSON.parse(serviceAccountJson);
+    sa = JSON.parse(serviceAccountJson) as ServiceAccount;
   } catch {
     throw new Error("GCP_SERVICE_ACCOUNT_JSON is not valid JSON");
   }
@@ -201,7 +202,7 @@ export async function getAccessToken(
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
   });
   if (!res.ok) throw new Error(`token endpoint returned ${res.status}`);
-  const body = (await res.json()) as { access_token?: string; expires_in?: number };
+  const body = await res.json<{ access_token?: string; expires_in?: number }>();
   if (!body.access_token) throw new Error("token endpoint returned no access_token");
   tokenCache = {
     token: body.access_token,

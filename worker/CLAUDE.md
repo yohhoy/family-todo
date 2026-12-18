@@ -2,7 +2,8 @@
 
 Cloudflare Worker `family-todo-workers`（設計書12章）。テストの動かし方は `docs/development.md`。
 
-- 確かめるときは `scripts/check.sh`（ルートの CLAUDE.md の「確かめ方」）
+- 確かめるときは `scripts/check.sh`（ルートの CLAUDE.md の「確かめ方」）。ESLint（`npm run lint`）も quick に入っている
+- TypeScript は 6.0 に留めている。typescript-eslint が 7 に対応していないため。対応したら上げてよい
 - `npm test` だけでは結合テストが飛ばされ、それでも成功と表示される。エンドポイントを変えたら `scripts/check.sh full` で結合テストも流す
 
 ## 作り方

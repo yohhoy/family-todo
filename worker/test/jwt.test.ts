@@ -4,12 +4,12 @@ import { base64UrlEncode, resetKeyCache, verifyEmulatorIdToken, verifyIdToken } 
 const PROJECT = "demo-family-todo";
 const RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
 
-async function makeKey() {
-  return crypto.subtle.generateKey(
+async function makeKey(): Promise<CryptoKeyPair> {
+  return (await crypto.subtle.generateKey(
     { ...RS256, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
     true,
     ["sign", "verify"],
-  );
+  )) as CryptoKeyPair;
 }
 
 async function sign(key: CryptoKey, header: object, payload: object): Promise<string> {
@@ -43,7 +43,7 @@ describe("verifyIdToken", () => {
     fetcher = (async () =>
       new Response(JSON.stringify({ keys: [{ ...jwk, kid: "k1", alg: "RS256" }] }), {
         headers: { "cache-control": "public, max-age=3600" },
-      })) as typeof fetch;
+      }));
   });
 
   it("accepts a valid token", async () => {

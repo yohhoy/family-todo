@@ -137,7 +137,7 @@ export class Firestore {
     if (!res.ok) {
       let status = "UNKNOWN";
       try {
-        const err = (await res.json()) as { error?: { status?: string } } | { error?: { status?: string } }[];
+        const err = await res.json<{ error?: { status?: string } } | { error?: { status?: string } }[]>();
         status = (Array.isArray(err) ? err[0]?.error?.status : err.error?.status) ?? status;
       } catch {
         // 本文が JSON でなければ status は UNKNOWN のまま
@@ -189,7 +189,7 @@ export class Firestore {
     do {
       const params = new URLSearchParams({ pageSize: String(pageSize) });
       if (pageToken) params.set("pageToken", pageToken);
-      const body = (await this.call("GET", `${this.baseUrl}/${this.name(collectionPath)}?${params}`)) as {
+      const body = (await this.call("GET", `${this.baseUrl}/${this.name(collectionPath)}?${params.toString()}`)) as {
         documents?: RawDoc[];
         nextPageToken?: string;
       };

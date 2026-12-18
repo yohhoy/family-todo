@@ -21,7 +21,7 @@
 
 | 段階 | 中身 | 時間の目安 |
 |---|---|---|
-| `scripts/check.sh`（quick） | Android の単体テストと lint、Worker の型検査と単体テスト | 約10秒（ビルド済みのとき） |
+| `scripts/check.sh`（quick） | Android の単体テストと lint、Worker の型検査と ESLint と単体テスト | 約10秒（ビルド済みのとき） |
 | `scripts/check.sh full` | quick に加えて、Worker の結合テストと Firestore ルールのテスト | 約1分 |
 | `scripts/check.sh e2e` | E2E | 約2分（エミュレータの起動を含む） |
 | `scripts/check.sh all` | full と e2e | 約2〜3分 |
@@ -31,7 +31,7 @@
 | テスト | 実行 |
 |---|---|
 | Android 単体 | `cd android && ./gradlew testDebugUnitTest lintDebug` |
-| Worker 単体 | `cd worker && npm run typecheck && npm test` |
+| Worker 単体 | `cd worker && npm run typecheck && npm run lint && npm test` |
 | Worker 結合（Firestore エミュレータ） | `cd worker && npm run test:emulator` |
 | Firestore ルール | `cd firebase && npm test` |
 | E2E | 下の「E2E テスト」 |
