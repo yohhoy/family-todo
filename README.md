@@ -9,7 +9,7 @@
 | `firebase/` | Firestore のセキュリティルールとインデックス（Firebase CLI で反映） |
 | `docs/` | 設計書と手順書の写し |
 
-設計と手順の原本は Claude Docs にあり、`docs/` はその写し（設計書は 2026-12-16 版、手順書は 2026-12-18 版）。
+設計と手順の原本は Claude Docs にあり、`docs/` はその写し（どちらも 2026-12-18 時点）。
 
 - [設計書](https://claude.ai/artifact/Qa5NZxnHKa7D56dkojwyG7) → `docs/design.md`
 - [サーバー側セットアップ手順書](https://claude.ai/artifact/XLoNME4hM9t3gmEaCfefhQ) → `docs/server-setup.md`
