@@ -179,6 +179,31 @@ describe("todos", () => {
     await assertFails(upd({ unknownField: 1 }));
   });
 
+  it("outsiders cannot update, complete or delete a todo", async () => {
+    const changes = (uid: string): Record<string, unknown>[] => [
+      { title: "x" },
+      { done: true, doneBy: uid, doneAt: serverTimestamp() },
+      { deleted: true, deletedAt: serverTimestamp() },
+    ];
+    for (const db of [as("eve"), env.unauthenticatedContext().firestore()]) {
+      for (const c of changes("eve")) {
+        await assertFails(updateDoc(doc(db, `families/${F}/todos/t1`), { ...c, updatedAt: serverTimestamp() }));
+      }
+    }
+    // メンバーなら同じ形の変更が通る（上の拒否がほかの理由で起きていないことの確認）
+    for (const c of changes("bob")) {
+      await assertSucceeds(updateDoc(doc(as("bob"), `families/${F}/todos/t1`), { ...c, updatedAt: serverTimestamp() }));
+    }
+  });
+
+  it("never changes who created a todo and when", async () => {
+    const upd = (v: Record<string, unknown>) =>
+      updateDoc(doc(as("alice"), `families/${F}/todos/t1`), { ...v, updatedAt: serverTimestamp() });
+    await assertFails(upd({ createdBy: "bob" }));
+    await assertFails(upd({ createdAt: serverTimestamp() }));
+    await assertSucceeds(upd({ title: "x" }));
+  });
+
   it("completes as yourself with the server time, and can undo", async () => {
     const db = as("bob");
     const ref = doc(db, `families/${F}/todos/t1`);
@@ -233,6 +258,41 @@ describe("categories", () => {
     await assertFails(setDoc(doc(db, `families/${F}/categories/c3`), cat("bob")));
     await assertFails(setDoc(doc(as("eve"), `families/${F}/categories/c3`), cat("eve")));
     await assertFails(deleteDoc(doc(db, `families/${F}/categories/c2`)));
+  });
+
+  it("outsiders cannot rename or reorder a category", async () => {
+    const changes = [{ name: "x" }, { order: 5 }];
+    for (const db of [as("eve"), env.unauthenticatedContext().firestore()]) {
+      for (const c of changes) {
+        await assertFails(updateDoc(doc(db, `families/${F}/categories/c1`), { ...c, updatedAt: serverTimestamp() }));
+      }
+    }
+    for (const c of changes) {
+      await assertSucceeds(updateDoc(doc(as("bob"), `families/${F}/categories/c1`), { ...c, updatedAt: serverTimestamp() }));
+    }
+  });
+
+  it("rejects invalid categories, both new and updated", async () => {
+    const db = as("alice");
+    const invalid: Record<string, unknown>[] = [
+      { name: "" }, { name: "あ".repeat(31) }, { name: 1 }, { order: "1" }, { extra: 1 }, { updatedAt: Timestamp.fromMillis(0) },
+    ];
+    for (const v of invalid) {
+      await assertFails(setDoc(doc(db, `families/${F}/categories/c3`), cat("alice", v)));
+      await assertFails(updateDoc(doc(db, `families/${F}/categories/c1`), { updatedAt: serverTimestamp(), ...v }));
+    }
+    await assertFails(setDoc(doc(db, `families/${F}/categories/c3`), cat("alice", { createdAt: Timestamp.fromMillis(0) })));
+    await assertFails(setDoc(doc(db, `families/${F}/categories/c3`), cat("alice", { deleting: true })));
+    // 上限ちょうどは通る
+    await assertSucceeds(setDoc(doc(db, `families/${F}/categories/c3`), cat("alice", { name: "あ".repeat(30) })));
+  });
+
+  it("never changes who created a category and when", async () => {
+    const upd = (v: Record<string, unknown>) =>
+      updateDoc(doc(as("alice"), `families/${F}/categories/c1`), { ...v, updatedAt: serverTimestamp() });
+    await assertFails(upd({ createdBy: "bob" }));
+    await assertFails(upd({ createdAt: serverTimestamp() }));
+    await assertSucceeds(upd({ name: "x" }));
   });
 });
 
