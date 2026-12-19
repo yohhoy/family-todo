@@ -73,10 +73,13 @@ private fun App(vm: AppViewModel) {
             when (screen) {
                 Screen.LIST -> TodoListScreen(
                     vm, s, refreshing, snackbar,
-                    onOpenHistory = { screen = Screen.HISTORY },
+                    onOpenHistory = {
+                        vm.openHistory()
+                        screen = Screen.HISTORY
+                    },
                     onOpenSettings = { screen = Screen.SETTINGS },
                 )
-                Screen.HISTORY -> HistoryScreen(vm, s) { screen = Screen.LIST }
+                Screen.HISTORY -> HistoryScreen(vm.history, s) { screen = Screen.LIST }
                 Screen.SETTINGS -> SettingsScreen(vm, s, busy, invite, snackbar) { screen = Screen.LIST }
             }
         }

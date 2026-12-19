@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,15 +57,22 @@ import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.limit
 import kotlin.math.roundToInt
+import kotlinx.serialization.json.Json
+
+/** 画面の回転などで作り直されても、ダイアログを開いたカテゴリを保つ（null は開いていない） */
+private val CategorySaver = Saver<Category?, String>(
+    save = { c -> c?.let { Json.encodeToString(Category.serializer(), it) } },
+    restore = { Json.decodeFromString(Category.serializer(), it) },
+)
 
 /**
  * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、招待コード）。
  */
 @Composable
 fun SettingsScreen(vm: AppViewModel, state: LocalState, busy: Boolean, invite: Invite?, snackbar: SnackbarHostState, onBack: () -> Unit) {
-    var renaming by remember { mutableStateOf<Category?>(null) }
-    var deleting by remember { mutableStateOf<Category?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable(stateSaver = CategorySaver) { mutableStateOf(null) }
+    var deleting by rememberSaveable(stateSaver = CategorySaver) { mutableStateOf(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val categories = state.sortedCategories
@@ -194,7 +202,7 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
 @Composable
 private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit) {
     // 名前の変更ではカーソルを末尾に置き、すぐ入力できるようにする
-    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val name = field.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -222,7 +230,7 @@ private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit
 /** 削除時は、中の TODO（完了済みを含む）を移すカテゴリを選ばせる（設計書6章） */
 @Composable
 private fun DeleteCategoryDialog(target: Category, destinations: List<Category>, onDone: (String?) -> Unit) {
-    var dest by remember { mutableStateOf(destinations.firstOrNull()?.id) }
+    var dest by rememberSaveable { mutableStateOf(destinations.firstOrNull()?.id) }
     AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(stringResource(R.string.category_delete_title, target.name)) },

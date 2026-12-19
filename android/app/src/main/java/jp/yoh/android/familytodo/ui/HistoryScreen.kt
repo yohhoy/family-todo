@@ -17,8 +17,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,25 +28,29 @@ import java.time.LocalDate
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** 履歴（設計書3章）。完了済みを新しい順に20件ずつ、完了者と完了日時を出す */
-@Composable
-fun HistoryScreen(vm: AppViewModel, state: LocalState, onBack: () -> Unit) {
-    val items = remember { mutableStateListOf<TodoItem>() }
-    var cursor by remember { mutableStateOf<DocumentSnapshot?>(null) }
-    var hasMore by remember { mutableStateOf(true) }
-    var loading by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val today = LocalDate.now()
+/** 履歴の読み込んだ分。画面を回転しても続きから見られるよう、ViewModel が持つ */
+class HistoryPager(
+    private val scope: CoroutineScope,
+    private val load: suspend (after: DocumentSnapshot?) -> Pair<List<TodoItem>, DocumentSnapshot?>,
+) {
+    val items = mutableStateListOf<TodoItem>()
+    private var cursor: DocumentSnapshot? = null
+    var hasMore by mutableStateOf(true)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var failed by mutableStateOf(false)
+        private set
 
     fun loadMore() {
         if (loading || !hasMore) return
         loading = true
         scope.launch {
             try {
-                val (page, last) = vm.loadHistory(cursor)
+                val (page, last) = load(cursor)
                 items.addAll(page.filter { t -> items.none { it.id == t.id } })
                 cursor = last
                 hasMore = last != null
@@ -60,11 +62,18 @@ fun HistoryScreen(vm: AppViewModel, state: LocalState, onBack: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(Unit) { loadMore() }
+}
+
+/** 履歴（設計書3章）。完了済みを新しい順に20件ずつ、完了者と完了日時を出す */
+@Composable
+fun HistoryScreen(pager: HistoryPager, state: LocalState, onBack: () -> Unit) {
+    val today = LocalDate.now()
+    // 回転で作り直されたときは、読み込んだ分をそのまま出す
+    LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.loadMore() }
 
     BackScaffold(stringResource(R.string.history), onBack) { mod ->
         LazyColumn(mod.fillMaxSize()) {
-            items(items, key = { it.id }) { t ->
+            items(pager.items, key = { it.id }) { t ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(t.title, style = MaterialTheme.typography.bodyLarge, textDecoration = TextDecoration.LineThrough)
                     val who = state.memberName(t.doneBy) ?: LocalState.LEFT_MEMBER
@@ -83,14 +92,14 @@ fun HistoryScreen(vm: AppViewModel, state: LocalState, onBack: () -> Unit) {
             item {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     when {
-                        loading -> CircularProgressIndicator()
-                        failed -> TextButton(onClick = ::loadMore) { Text(stringResource(R.string.history_load_failed)) }
-                        hasMore -> {
-                            TextButton(onClick = ::loadMore) { Text(stringResource(R.string.history_more)) }
+                        pager.loading -> CircularProgressIndicator()
+                        pager.failed -> TextButton(onClick = pager::loadMore) { Text(stringResource(R.string.history_load_failed)) }
+                        pager.hasMore -> {
+                            TextButton(onClick = pager::loadMore) { Text(stringResource(R.string.history_more)) }
                             // 末尾まで来たら続きを読む
-                            LaunchedEffect(items.size) { loadMore() }
+                            LaunchedEffect(pager.items.size) { pager.loadMore() }
                         }
-                        items.isEmpty() -> Text(stringResource(R.string.history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        pager.items.isEmpty() -> Text(stringResource(R.string.history_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

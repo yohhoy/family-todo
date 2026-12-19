@@ -3,6 +3,9 @@ package jp.yoh.android.familytodo.ui
 import android.app.Activity
 import android.app.Application
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -250,8 +253,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ----- 履歴 -----
 
+    var history by mutableStateOf(newHistoryPager())
+        private set
+
+    /** 履歴を開くたびに、最新のものから読み直す */
+    fun openHistory() {
+        history = newHistoryPager()
+    }
+
+    private fun newHistoryPager() = HistoryPager(viewModelScope, ::loadHistory)
+
     /** 完了済みを完了が新しい順に20件ずつ（設計書3章・13章）。削除済みは除くので、20件より少ないことがある */
-    suspend fun loadHistory(after: DocumentSnapshot?): Pair<List<TodoItem>, DocumentSnapshot?> {
+    private suspend fun loadHistory(after: DocumentSnapshot?): Pair<List<TodoItem>, DocumentSnapshot?> {
         val familyId = graph.store.current().familyId ?: throw NotReadyException()
         var q = Refs.todos(graph.db(), familyId)
             .whereEqualTo(Field.DONE, true)

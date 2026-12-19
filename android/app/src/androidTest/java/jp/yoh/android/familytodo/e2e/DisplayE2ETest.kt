@@ -7,14 +7,19 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,6 +28,7 @@ import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.graph
+import jp.yoh.android.familytodo.ui.AppViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,6 +102,88 @@ class DisplayE2ETest {
         }
     }
 
+    /** カテゴリの追加のダイアログは回転しても入力ごと残り、そのまま追加できる */
+    @Test
+    fun rotatingKeepsTheAddCategoryDialog() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            openSettings()
+            compose.onNodeWithText(s(R.string.category_add)).performScrollTo().performClick()
+            compose.waitUntil(5_000) { exists(hasSetTextAction()) }
+            compose.onNode(hasSetTextAction()).performTextInput("School")
+
+            rotate()
+            compose.waitUntil(10_000) { exists(hasSetTextAction() and hasText("School")) }
+            compose.onNodeWithText(s(R.string.ok)).performClick()
+            Backend.await(what = "カテゴリの追加") {
+                Backend.list("families/$familyId/categories").values.firstOrNull { it["name"] == "School" }
+            }
+        }
+    }
+
+    /** カテゴリの名前変更のダイアログは回転しても入力ごと残り、開いたカテゴリの名前が変わる */
+    @Test
+    fun rotatingKeepsTheRenameCategoryDialog() {
+        with(app) {
+            val familyId = signInWithSchoolCategory()
+            openSettings()
+            categoryButton(R.string.category_rename, "School").performScrollTo().performClick()
+            compose.waitUntil(5_000) { exists(hasSetTextAction()) }
+            compose.onNode(hasSetTextAction()).performTextReplacement("Class")
+
+            rotate()
+            compose.waitUntil(10_000) { exists(hasSetTextAction() and hasText("Class")) }
+            compose.onNodeWithText(s(R.string.ok)).performClick()
+            Backend.await(what = "名前の変更") {
+                Backend.get("families/$familyId/categories/school")?.takeIf { it["name"] == "Class" }
+            }
+        }
+    }
+
+    /** カテゴリの削除のダイアログは回転しても残り、選んだ移し先も変わらない */
+    @Test
+    fun rotatingKeepsTheDeleteCategoryDialog() {
+        with(app) {
+            val familyId = signInWithSchoolCategory()
+            val defaultName = defaultCategoryName(familyId)
+            openSettings()
+            categoryDeleteButton(defaultName).performScrollTo().performClick()
+            // 移し先の初期値は先頭（School）。それ以外を選んでおく
+            val home = hasText("Home") and isSelectable()
+            compose.waitUntil(5_000) { exists(home) }
+            compose.onNode(home).performClick()
+            compose.waitUntil(5_000) { exists(home and isSelected()) }
+
+            rotate()
+            compose.waitUntil(10_000) { exists(home and isSelected()) }
+            assertTrue("削除するカテゴリ", exists(hasText(s(R.string.category_delete_title, defaultName))))
+        }
+    }
+
+    /** 履歴は回転しても、読み込んだ続きと見ていた位置が残る */
+    @Test
+    fun rotatingKeepsTheHistoryPosition() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val me = appUser()
+            val count = AppViewModel.HISTORY_PAGE * 2
+            for (i in 1..count) Backend.addTodoAs(me, familyId, categoryId, "done$i", "Done #$i.", done = true)
+            openMenuItem(R.string.history)
+            val index = AppViewModel.HISTORY_PAGE + 5 // 2ページ目
+            val seen = hasText("Done #${count - index}.")
+            for (i in listOf(AppViewModel.HISTORY_PAGE, index)) {
+                compose.waitUntil(15_000) {
+                    runCatching { compose.onNode(hasScrollToIndexAction()).performScrollToIndex(i) }.isSuccess &&
+                        exists(hasText("Done #${count - i}."))
+                }
+            }
+
+            rotate()
+            compose.waitUntil(10_000) { exists(seen) }
+        }
+    }
+
     /** 文字を最大（2倍）にしても、文字が欠けず、シートのボタンに届く */
     @Test
     fun largestFontDoesNotCutTextOrButtons() {
@@ -121,6 +209,17 @@ class DisplayE2ETest {
     }
 
     // ----- 画面を順に開く -----
+
+    /** 家族を作り、既定のカテゴリの後ろに School と Home を足して、一覧に出るまで待つ。家族 ID を返す */
+    private fun AppDriver.signInWithSchoolCategory(): String {
+        val familyId = signInAndCreateFamily()
+        val me = appUser()
+        Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
+        Backend.addCategoryAs(me, familyId, "home", "Home", order = 2.0)
+        tapRefresh()
+        compose.waitUntil(30_000) { exists(tab("School")) && exists(tab("Home")) }
+        return familyId
+    }
 
     /** 期限日・割当者・重要の付いた TODO、完了済み、2つ目のカテゴリを用意する */
     private fun AppDriver.prepareTodos() {
