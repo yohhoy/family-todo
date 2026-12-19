@@ -8,7 +8,9 @@
 #
 # - 別のテストがエミュレータを使っていれば 75 で終わる。先頭の引数に --wait を付けると、空くまで待つ
 # - テストが20分で終わらなければ失敗にする（$FAMILY_TODO_E2E_TIMEOUT で変えられる）
-# - Android 端末がつながっていなければ、エミュレータ（$FAMILY_TODO_AVD、既定 familytodo_api37）を画面なしで起動し、
+# - 実機がつながっていても使わない。使うのは FAMILY_TODO_DEVICE=<シリアル番号> で指定したときだけ
+#   （テストのたびにアプリのデータを消し、終わるとアプリも消えることがある）
+# - エミュレータが動いていなければ、エミュレータ（$FAMILY_TODO_AVD、既定 familytodo_api37）を画面なしで起動し、
 #   終わったら止める。すでに起動していたものはそのまま残す
 # - すでに `npm run emulators`（firebase/）や `npm run dev:emulator`（worker/）を動かしていれば、それを使う
 # - 注意: テストのたびにエミュレータの Firestore と Auth の中身を消す

@@ -78,6 +78,7 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 |---|---|
 | Android 単体 | `cd android && ./gradlew testDebugUnitTest lintDebug` |
 | 順番待ちとスリープ防止（`scripts/test_lock.py` を変えたとき。`check.sh` には入れていない） | `python3 scripts/test_lock_test.py` |
+| 使う端末の選び方（`scripts/lib.sh` を変えたとき。`check.sh` には入れていない） | `python3 scripts/device_select_test.py` |
 | Worker 単体 | `cd worker && npm run typecheck && npm run lint && npm test` |
 | Worker 結合（Firestore エミュレータ） | `cd worker && npm run test:emulator` |
 | Firestore ルール | `cd firebase && npm test` |
@@ -88,13 +89,15 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 ## E2E テスト
 
 `scripts/e2e.sh`（または `scripts/check.sh e2e`）を実行する。次の順に進める。
-1. Android 端末がつながっていなければ、エミュレータ `familytodo_api37` を画面なしで起動する（別の AVD は `FAMILY_TODO_AVD` で指定）
+1. Android エミュレータが動いていなければ、`familytodo_api37` を画面なしで起動する（別の AVD は `FAMILY_TODO_AVD` で指定）
 2. Firebase エミュレータ（Firestore、Auth）と Worker（`npm run dev:emulator`）が動いていなければ起動する
 3. `adb reverse` をする
 4. `connectedDebugAndroidTest` をエミュレータ向けの設定で実行する
 5. 自分で起動したもの（エミュレータ、Worker、Firebase エミュレータ）を止める。もとから動いていたものは残す
 
 テストのたびに、アプリのデータとエミュレータの中身を消す。
+
+実機がつながっていても使わない（`scripts/screenshots.sh` も同じ）。実機で動かすときは、`FAMILY_TODO_DEVICE=<シリアル番号>`（`adb devices` で出るもの）を付ける。その端末のアプリのデータは消え、終わるとアプリも消えることがあるので、ふだん使いの端末では動かさない。スクリプトを通さずに `./gradlew connectedDebugAndroidTest` を直接動かすと、この保護は効かない。
 
 1件だけ動かすときは、引数でクラスとテストの名前を渡す（`--tests` は使えない）:
 
