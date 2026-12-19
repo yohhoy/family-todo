@@ -299,6 +299,22 @@ class WidgetE2ETest {
         }
     }
 
+    /** 最小の幅でも、期限日と割当者の付いた行の題名（5文字）が省略されずに読める（設計書5章） */
+    @Test
+    fun titleIsReadableAtTheSmallestWidth() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val due = LocalDate.now().toString()
+            Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "牛乳を買う", dueDate = due, assigneeUid = uid())
+            refresh(untilShown = "牛乳を買う")
+            val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == provider }
+            place(ViewTarget.All, widthDp = info.minResizeWidth / context.resources.displayMetrics.density)
+            find(By.desc(s(R.string.important_off)))
+            assertEquals("欠けているもの", emptyList<String>(), cutViews(titles = emptySet()))
+        }
+    }
+
     /** 文字を最大（2倍）にしても、ウィジェットの文字が欠けず、題名と星が見える */
     @Test
     fun largestFontDoesNotCutTheWidget() {

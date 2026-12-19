@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
 
 /**
  * OS に登録されたウィジェットの設定（設計書5章）。
- * 大きさは縦横とも自由に変えられ、上限はない。最小は3×2マス（ヘッダーとTODO1〜2行）。
+ * 大きさは縦横とも自由に変えられ、上限はない。最小は4×2マス（ヘッダーとTODO1〜2行）。
  * サーバーを使わないので、エミュレータ向けのビルドでなくても動く。
  */
 @RunWith(AndroidJUnit4::class)
@@ -40,12 +40,12 @@ class WidgetProviderInfoTest {
     }
 
     @Test
-    fun smallestSizeIsThreeByTwo() {
+    fun smallestSizeIsFourByTwo() {
         val info = info()
-        assertEquals(3, info.targetCellWidth)
+        assertEquals(4, info.targetCellWidth)
         assertEquals(2, info.targetCellHeight)
         // 最小は置いたときの大きさと同じ（それより小さくはできない）
-        assertTrue(kotlin.math.abs(info.minResizeWidth - dp(180f)) <= 1)
+        assertTrue(kotlin.math.abs(info.minResizeWidth - dp(250f)) <= 1)
         assertTrue(kotlin.math.abs(info.minResizeHeight - dp(110f)) <= 1)
         assertEquals(info.minWidth, info.minResizeWidth)
         assertEquals(info.minHeight, info.minResizeHeight)
