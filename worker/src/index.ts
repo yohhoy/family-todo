@@ -7,7 +7,7 @@ import { Firestore } from "./firestore";
 import { getAccessToken, verifyEmulatorIdToken, verifyIdToken } from "./jwt";
 
 export interface Env {
-  /** Firebase のプロジェクト ID（wrangler.jsonc の vars） */
+  /** Firebase のプロジェクト ID（シークレット。公開リポジトリに載せないため） */
   FIREBASE_PROJECT_ID: string;
   /** サービスアカウント family-todo-workers の鍵 JSON（シークレット） */
   GCP_SERVICE_ACCOUNT_JSON: string;

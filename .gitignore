@@ -1,6 +1,8 @@
 # ===== 秘密情報（絶対にコミットしない） =====
 # Firebase の設定ファイル（APIキー・プロジェクトIDを含む）
 google-services.json
+# Firebase CLI の接続先（プロジェクトIDを含む）
+.firebaserc
 # 署名鍵（キーストア）とその設定
 *.jks
 *.keystore

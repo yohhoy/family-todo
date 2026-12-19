@@ -24,6 +24,7 @@
 - 署名鍵（`*.jks`）と `android/keystore.properties`
 - サービスアカウントの鍵 JSON（Workers のシークレットに登録したら PC から消す）
 - `worker/.dev.vars`
+- `firebase/.firebaserc`（Firebase のプロジェクト ID が入る。`wrangler.jsonc` などコミットするファイルにも、ID を書かない）
 
 ## android/
 
