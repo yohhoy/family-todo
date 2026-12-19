@@ -9,6 +9,7 @@
     <string name="widget_offline">オフライン</string>
     <string name="widget_empty">TODOはありません</string>
     <string name="widget_choose_target">表示する対象</string>
+    <string name="widget_open_app">アプリを開く</string>
     <string name="widget_sign_in">アプリを開いてサインインしてください</string>
 
     <!-- 表示対象 -->

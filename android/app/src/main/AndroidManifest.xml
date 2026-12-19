@@ -18,9 +18,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FamilyTodo">
 
+        <!-- singleTop: 開いたままウィジェットから開き直しても、画面を重ねずに同じ画面を使う -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

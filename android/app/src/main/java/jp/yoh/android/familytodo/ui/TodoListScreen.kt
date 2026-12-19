@@ -94,6 +94,13 @@ fun TodoListScreen(
     val targets = state.viewTargets
     val context = LocalContext.current
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val fromWidget = vm.openedFromWidget
+    LaunchedEffect(fromWidget) {
+        if (fromWidget != null) {
+            tabIndex = state.tabIndexForWidget(fromWidget)
+            vm.openedFromWidget = null
+        }
+    }
     if (tabIndex >= targets.size) tabIndex = 0
     val target = targets[tabIndex]
     val mode = state.settings.sortMode

@@ -63,6 +63,22 @@ class LocalStateTest {
         )
     }
 
+    @Test
+    fun appOpensAtTheTabOfTheWidget() {
+        val targets = mapOf(
+            1 to ViewTarget.All,
+            2 to ViewTarget.Mine,
+            3 to ViewTarget.OfCategory("home"),
+            4 to ViewTarget.OfCategory("gone"),
+            5 to ViewTarget.OfCategory("missing"),
+        )
+        val s = state.copy(settings = DeviceSettings(widgetTargets = targets))
+        fun tab(appWidgetId: Int) = s.viewTargets[s.tabIndexForWidget(appWidgetId)]
+        for (id in 1..3) assertEquals(targets[id], tab(id))
+        // 削除中か、もう無いカテゴリと、知らないウィジェットは「すべて」（設計書5章）
+        for (id in listOf(4, 5, 99)) assertEquals(ViewTarget.All, tab(id))
+    }
+
     // ----- 退出したメンバー（設計書2章・13章） -----
 
     @Test

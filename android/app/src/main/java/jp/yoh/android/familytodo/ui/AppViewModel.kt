@@ -195,6 +195,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ----- 一覧 -----
 
+    /** アプリを開いたウィジェット。一覧のタブをその対象に切り替えたら null に戻す（設計書5章） */
+    var openedFromWidget by mutableStateOf<Int?>(null)
+
     /** 手動更新（設計書4章）。定期更新と同じ取得処理をすぐに1回行う */
     fun refresh() {
         if (_refreshing.value) return

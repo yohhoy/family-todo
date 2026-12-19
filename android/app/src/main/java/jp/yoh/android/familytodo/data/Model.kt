@@ -151,6 +151,10 @@ data class LocalState(
     val viewTargets: List<ViewTarget>
         get() = listOf(ViewTarget.All, ViewTarget.Mine) + selectableCategories.map { ViewTarget.OfCategory(it.id) }
 
+    /** ウィジェットからアプリを開いたときのタブ（[viewTargets] の位置）。ウィジェットと同じ対象。選べない対象なら「すべて」（設計書5章） */
+    fun tabIndexForWidget(appWidgetId: Int): Int =
+        viewTargets.indexOf(settings.widgetTargets[appWidgetId] ?: ViewTarget.All).coerceAtLeast(0)
+
     fun memberName(uid: String?): String? = when {
         uid == null -> null
         uid in memberUids -> memberNames[uid] ?: "?"

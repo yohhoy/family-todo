@@ -95,6 +95,7 @@ class TodoWidgetContentTest {
         check(state) {
             onAllNodes(hasTextEqualTo(s(R.string.widget_refreshing))).assertCountEquals(0)
             onAllNodes(hasTextEqualTo(s(R.string.widget_offline))).assertCountEquals(0)
+            onNode(hasContentDescription(s(R.string.widget_open_app))).assertExists()
             onNode(hasContentDescription(s(R.string.refresh))).assertExists()
             onNode(hasContentDescription(s(R.string.add))).assertExists()
         }

@@ -13,10 +13,12 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -39,6 +41,7 @@ import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.isOnline
 import jp.yoh.android.familytodo.sync.WidgetRedrawWorker
+import jp.yoh.android.familytodo.ui.AppViewModel
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.isRed
 import kotlinx.coroutines.runBlocking
@@ -134,6 +137,39 @@ class WidgetE2ETest {
             awaitCompose(hasText(s(R.string.title_hint)) and hasSetTextAction())
             submitAddSheet("Call grandma")
             assertEquals(uid(), Backend.await(what = "Call grandma の保存") { todoByTitle(familyId, "Call grandma") }["assigneeUid"])
+        }
+    }
+
+    /** 見出しのボタンで、ウィジェットと同じ対象のタブを開く。設定を開いたままでも一覧に戻る（設計書5章） */
+    @Test
+    fun openAppButtonShowsTheSameTarget() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            addSchoolCategory(familyId)
+            val schoolTab = tab("School") and isSelected()
+            val id = place(ViewTarget.OfCategory("school"))
+            tap(By.desc(s(R.string.widget_open_app)))
+            // ウィジェットの置き場もアプリの画面なので、作り直して元の画面に戻す。重ねて開いていれば、ここで戻らない
+            Backend.await(what = "アプリを開く") {
+                var opened = false
+                compose.activityRule.scenario.onActivity {
+                    opened = ViewModelProvider(it)[AppViewModel::class.java].openedFromWidget == id
+                }
+                true.takeIf { opened }
+            }
+            compose.activityRule.scenario.recreate()
+            awaitCompose(schoolTab)
+
+            // 切り替えるのは開いたときだけ。そのあと選んだタブは、画面を作り直しても保つ
+            compose.onNode(tab(s(R.string.target_mine))).performClick()
+            compose.activityRule.scenario.recreate()
+            awaitCompose(tab(s(R.string.target_mine)) and isSelected())
+
+            openSettings()
+            compose.activityRule.scenario.onActivity {
+                it.startActivity(Intent(it, MainActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            }
+            awaitCompose(schoolTab)
         }
     }
 
@@ -277,7 +313,7 @@ class WidgetE2ETest {
             place(ViewTarget.All, widthDp = widgets.minSize.width, heightDp = widgets.minSize.height)
             tapRefreshUntil(By.text(titles.first()))
 
-            for (header in listOf(By.text(s(R.string.target_all)), By.desc(s(R.string.refresh)), By.desc(s(R.string.add)))) {
+            for (header in listOf(By.text(s(R.string.target_all)), By.desc(s(R.string.widget_open_app)), By.desc(s(R.string.refresh)), By.desc(s(R.string.add)))) {
                 val visible = find(header).visibleBounds
                 assertTrue("見出しが欠けている: $visible", visible.height() >= 16 * density && visible.width() >= 16 * density)
             }

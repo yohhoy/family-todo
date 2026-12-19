@@ -160,7 +160,7 @@ internal fun WidgetContent(
     }
 }
 
-/** 見出し: 表示対象の名前（タップで選択ダイアログ）、更新ボタン、＋ボタン */
+/** 見出し: 表示対象の名前（タップで選択ダイアログ）、アプリを開くボタン、更新ボタン、＋ボタン */
 @Composable
 private fun Header(context: Context, appWidgetId: Int, state: LocalState, target: ViewTarget, status: WidgetStatus) {
     Row(GlanceModifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -181,6 +181,14 @@ private fun Header(context: Context, appWidgetId: Int, state: LocalState, target
             Text(note, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
             Spacer(GlanceModifier.width(4.dp))
         }
+        Image(
+            ImageProvider(R.drawable.ic_open_in_new),
+            contentDescription = context.getString(R.string.widget_open_app),
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+            modifier = GlanceModifier.size(36.dp).padding(6.dp).clickable(
+                actionStartActivity<MainActivity>(actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)),
+            ),
+        )
         val refresh = GlanceModifier.size(36.dp).padding(6.dp)
         Image(
             ImageProvider(R.drawable.ic_refresh),

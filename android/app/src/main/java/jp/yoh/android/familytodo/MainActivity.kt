@@ -1,5 +1,7 @@
 package jp.yoh.android.familytodo
 
+import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -41,11 +43,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         vm.startOnce()
+        // 回転などで作り直したときは、もう一度タブを切り替えない
+        if (savedInstanceState == null) readWidget(intent)
         setContent {
             FamilyTodoTheme {
                 Surface(Modifier.fillMaxSize()) { App(vm) }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readWidget(intent)
+    }
+
+    /** ウィジェットから開いたなら、その対象のタブを出す（設計書5章） */
+    private fun readWidget(intent: Intent) {
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id != AppWidgetManager.INVALID_APPWIDGET_ID) vm.openedFromWidget = id
     }
 }
 
@@ -61,6 +76,10 @@ private fun App(vm: AppViewModel) {
     var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+
+    // 履歴や設定を開いたままでも一覧に戻す。タブは TodoListScreen が切り替える
+    val fromWidget = vm.openedFromWidget
+    LaunchedEffect(fromWidget) { if (fromWidget != null) screen = Screen.LIST }
 
     val s = state
     when {
