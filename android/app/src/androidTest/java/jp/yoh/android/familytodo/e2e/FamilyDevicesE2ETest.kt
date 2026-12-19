@@ -15,6 +15,7 @@ import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -101,7 +102,7 @@ class FamilyDevicesE2ETest {
     }
 
     /**
-     * 長押しドラッグでの並べ替え（設計書4章）。同じグループの中だけで動き、手動順のときだけできる。
+     * 長押しドラッグでの並べ替え（設計書4章）。同じグループの中だけで動き、手動順のときだけできる。完了済は動かせない。
      * 結果はサーバーに書かれ、もう1台での並べ替えもこちらに出る
      */
     @Test
@@ -114,12 +115,17 @@ class FamilyDevicesE2ETest {
             for ((i, t) in listOf("Apple", "Banana", "Cherry").withIndex()) {
                 Backend.addTodoAs(papa, familyId, categoryId, t.lowercase(), t, order = i + 1.0)
             }
-            refresh(untilShown = "Cherry")
-            awaitOrder("Star", "Apple", "Banana", "Cherry")
+            Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
+            Backend.addTodoAs(papa, familyId, "school", "math", "Math", order = 0.25)
+            // 完了済は完了の新しい順なので、Washed が上になる
+            Backend.addTodoAs(papa, familyId, categoryId, "paid", "Paid", done = true, order = 20.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "washed", "Washed", done = true, order = 11.0)
+            refresh(untilShown = "Washed")
+            awaitOrder("Star", "Math", "Apple", "Banana", "Cherry", "Washed", "Paid")
 
             // いちばん上まで動かしても、重要のグループより上には行かない
-            dragRow("Cherry", rows = -4f)
-            awaitOrder("Star", "Cherry", "Apple", "Banana")
+            dragRow("Cherry", rows = -5f)
+            awaitOrder("Star", "Cherry", "Math", "Apple", "Banana")
             Backend.await(what = "順番の保存") {
                 val todos = Backend.list("families/$familyId/todos")
                 todos.takeIf { order(it.getValue("cherry")) < order(it.getValue("apple")) }
@@ -127,7 +133,27 @@ class FamilyDevicesE2ETest {
 
             Backend.reorderTodoAs(papa, familyId, "banana", order = -50.0)
             tapRefresh()
-            awaitOrder("Star", "Banana", "Cherry", "Apple", timeoutMs = 30_000)
+            awaitOrder("Star", "Banana", "Cherry", "Math", "Apple", timeoutMs = 30_000)
+
+            // 完了済は動かせない。書き込みは順に送られるので、次の並べ替えが届いたあとにサーバーで確かめる
+            dragRow("Paid", rows = -1f)
+            awaitOrder("Star", "Banana", "Cherry", "Math", "Apple", "Washed", "Paid")
+
+            // カテゴリのタブで動かしても、そこに出ていない TODO（Math）の順番は変わらず、「すべて」でも動かした先の2件の間に入る
+            compose.onNode(tab(defaultCategoryName(familyId))).performClick()
+            compose.waitUntil(5_000) { !exists(row("Math")) }
+            awaitOrder("Star", "Banana", "Cherry", "Apple")
+            dragRow("Banana", rows = 1f)
+            awaitOrder("Star", "Cherry", "Banana", "Apple")
+            val moved = Backend.await(what = "カテゴリのタブでの順番の保存") {
+                val orders = Backend.list("families/$familyId/todos").mapValues { order(it.value) }
+                orders.takeIf { it.getValue("cherry") < it.getValue("banana") && it.getValue("banana") < it.getValue("apple") }
+            }
+            assertEquals("出ていない TODO は書き換えない", 0.25, moved.getValue("math"), 0.0)
+            assertEquals("完了済は動かせない", listOf(20.0, 11.0), listOf(moved["paid"], moved["washed"]))
+            compose.onNode(tab(s(R.string.target_all))).performClick()
+            compose.waitUntil(5_000) { exists(row("Math")) }
+            assertTrue(top("Cherry") < top("Banana") && top("Banana") < top("Apple"))
 
             compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
             compose.onNodeWithText(s(R.string.sort_title_asc)).performClick()
