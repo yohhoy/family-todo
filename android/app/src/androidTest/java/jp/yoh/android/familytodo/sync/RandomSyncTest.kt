@@ -32,8 +32,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 実物の TodoRepository・SyncEngine・NotifyWorker・Firestore SDK に、ランダムな操作の列を流す（お試し）。
- * 相手は Firestore エミュレータと手元の Worker。画面は通さない。引数 randomSeeds（カンマ区切り）があるときだけ動く。
+ * 実物の TodoRepository・SyncEngine・NotifyWorker・Firestore SDK に、ランダムな操作の列を流す。
+ * 相手は Firestore エミュレータと手元の Worker。画面は通さない。scripts/monkey.sh から動かす（引数 randomSeeds があるときだけ動く）。
  *
  * 確かめること:
  * - 途中: 家族が触っていない項目は、端末内でいつも自分の最後の値のまま
