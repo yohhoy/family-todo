@@ -444,7 +444,7 @@ class WidgetE2ETest {
 
     private fun tap(selector: BySelector) = find(selector).click()
 
-    /** 更新ボタンは取得中は押せず、起動時の取得（トピック登録の待ち）と重なることもあるので、出るまで押し直す */
+    /** 更新ボタンは取得中は押せず、起動時の取得と重なることもあるので、出るまで押し直す */
     private fun tapRefreshUntil(selector: BySelector) {
         repeat(8) {
             tap(By.desc(app.s(R.string.refresh)))

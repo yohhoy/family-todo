@@ -46,7 +46,7 @@ class NotificationE2ETest {
             val categoryId = Backend.list("families/$familyId/categories").keys.single()
             val papa = addFamilyMember("パパ")
             context.graph.cachedInstallationId = "my-device"
-            // 家族を作ったときの取得（トピック登録の待ちを含む）が終わってから始める
+            // 家族を作ったときの取得が終わってから始める
             tapRefresh()
             compose.waitUntil(30_000) { runBlocking { papa.uid in context.graph.store.current().memberUids } }
 

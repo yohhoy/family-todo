@@ -118,7 +118,7 @@ class HistorySettingsOfflineE2ETest {
             goOffline()
 
             compose.onNodeWithContentDescription(s(R.string.refresh)).performClick()
-            // 実行中の取得（起動時のトピック登録待ちなど）が終わるまで待たされることがある
+            // 実行中の取得が終わるまで待たされることがある
             compose.waitUntil(30_000) { exists(hasText(s(R.string.offline_cannot_refresh))) }
 
             addTodo("Bread")

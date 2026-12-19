@@ -172,7 +172,7 @@ class AppDriver(private val compose: ComposeTestRule) {
         return toasts
     }
 
-    /** 更新ボタンは取得中は押せない。行が出たあともトピック登録の待ち（最大10秒）が続くので、押せるまで待つ */
+    /** 更新ボタンは取得中は押せないので、押せるまで待つ */
     fun tapRefresh() {
         compose.waitUntil(30_000) { exists(hasContentDescription(s(R.string.refresh)) and isEnabled()) }
         compose.onNodeWithContentDescription(s(R.string.refresh)).performClick()

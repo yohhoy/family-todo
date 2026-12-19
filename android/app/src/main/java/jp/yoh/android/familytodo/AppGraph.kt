@@ -10,6 +10,7 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.installations.FirebaseInstallations
+import com.google.firebase.messaging.FirebaseMessaging
 import jp.yoh.android.familytodo.data.LocalStore
 import jp.yoh.android.familytodo.data.TodoRepository
 import jp.yoh.android.familytodo.data.WorkersApi
@@ -27,7 +28,14 @@ class AppGraph(context: Context) {
     val store = LocalStore(context)
     val api = WorkersApi(BuildConfig.WORKER_BASE_URL, auth)
     val repo = TodoRepository(context, store, db)
-    val sync = SyncEngine(store, db, auth, isOnline = { context.isOnline() })
+    val sync = SyncEngine(
+        store, db, auth,
+        isOnline = { context.isOnline() },
+        subscribe = { topic ->
+            // FCM にはエミュレータが無く、登録が終わらないので行わない
+            if (!BuildConfig.USE_FIREBASE_EMULATORS) FirebaseMessaging.getInstance().subscribeToTopic(topic).await()
+        },
+    )
 
     /**
      * 画面より長く生きる処理用。ウィジェットから開いたシートは閉じるとすぐ破棄されるので、

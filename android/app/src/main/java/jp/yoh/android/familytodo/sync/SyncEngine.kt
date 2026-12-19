@@ -6,7 +6,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
-import com.google.firebase.messaging.FirebaseMessaging
 import java.time.Instant
 import java.time.ZoneId
 import jp.yoh.android.familytodo.data.Category
@@ -52,6 +51,8 @@ class SyncEngine(
     private val auth: () -> FirebaseAuth,
     private val clock: () -> Long = System::currentTimeMillis,
     private val isOnline: () -> Boolean = { true },
+    /** FCM のトピックに登録し、終わるまで待つ */
+    private val subscribe: suspend (topic: String) -> Unit,
 ) {
     private val mutex = Mutex()
 
@@ -160,10 +161,10 @@ class SyncEngine(
     private suspend fun ensureTopic(familyId: String) {
         if (store.current().topicFamilyId == familyId) return
         try {
-            val done = withTimeoutOrNull(TOPIC_TIMEOUT_MS) {
-                FirebaseMessaging.getInstance().subscribeToTopic(Refs.topic(familyId)).await()
-            }
-            if (done != null) store.update { it.copy(topicFamilyId = familyId) } else Log.w(TAG, "topic subscription timed out")
+            val done = finishesWithin(TOPIC_TIMEOUT_MS) { subscribe(Refs.topic(familyId)) }
+            if (done) store.update { it.copy(topicFamilyId = familyId) } else Log.w(TAG, "topic subscription timed out")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "topic subscription failed: ${e.javaClass.simpleName}")
         }
@@ -178,6 +179,13 @@ class SyncEngine(
         const val SYNC_TIMEOUT_MS = 30_000L
     }
 }
+
+/** [block] が [timeoutMs] のうちに終わったか。終わらなければ打ち切って false を返す */
+internal suspend fun finishesWithin(timeoutMs: Long, block: suspend () -> Unit): Boolean =
+    withTimeoutOrNull(timeoutMs) {
+        block()
+        true
+    } ?: false
 
 /** 昨日以前に完了した TODO と、期限の切れた猶予期間を端末内から除く。「今日」は [now] の [zone] での日付 */
 fun LocalState.pruned(now: Long, zone: ZoneId = ZoneId.systemDefault()): LocalState {

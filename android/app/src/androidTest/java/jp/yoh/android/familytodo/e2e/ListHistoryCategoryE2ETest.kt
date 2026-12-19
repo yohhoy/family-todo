@@ -117,7 +117,7 @@ class ListHistoryCategoryE2ETest {
             compose.waitUntil(15_000) { !exists(hasText("School")) }
 
             // 残り1つは、削除ボタンを押しても移動先を選ぶダイアログに進まない
-            // 前の削除の処理が終わるまで（取得とトピック登録の待ちを含む）ボタンは押せないので、押せるまで待つ
+            // 前の削除の処理（取得を含む）が終わるまでボタンは押せないので、押せるまで待つ
             compose.waitUntil(30_000) { exists(hasContentDescription(s(R.string.delete)) and isEnabled()) }
             categoryDeleteButton(defaultName).performClick()
             compose.waitForIdle()
