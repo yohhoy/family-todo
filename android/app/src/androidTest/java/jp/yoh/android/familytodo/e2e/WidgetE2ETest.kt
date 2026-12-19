@@ -103,7 +103,7 @@ class WidgetE2ETest {
 
             tap(By.desc(s(R.string.mark_done)))
             find(By.desc(s(R.string.mark_undone)))
-            Backend.await(what = "完了の保存") { todo(familyId, "milk").takeIf { it["done"] == true && it["doneBy"] == uid() } }
+            Backend.await(what = "完了の保存") { todo(familyId, "milk").takeIf { it["done"] == true } }
 
             tap(By.text("Buy milk"))
             awaitCompose(hasText(s(R.string.note_hint)) and hasSetTextAction())
@@ -250,7 +250,7 @@ class WidgetE2ETest {
                 runBlocking {
                     context.graph.store.update { st ->
                         val late = TodoItem("late", categoryId, "Pay rent", dueDate = due.toString())
-                        val done = TodoItem("done", categoryId, "Wash car", done = true, doneBy = uid(), doneAt = twoHoursAgo)
+                        val done = TodoItem("done", categoryId, "Wash car", done = true, doneAt = twoHoursAgo)
                         st.copy(todos = mapOf(late.id to late, done.id to done))
                     }
                 }

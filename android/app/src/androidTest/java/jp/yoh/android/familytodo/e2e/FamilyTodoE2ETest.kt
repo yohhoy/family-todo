@@ -87,7 +87,6 @@ class FamilyTodoE2ETest {
     fun todoLifecycle() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val uid = uid()
             addTodo("Buy milk")
             addTodo("Wash car")
             // 新しい TODO はグループの先頭に入る
@@ -102,9 +101,9 @@ class FamilyTodoE2ETest {
             assertTrue(top("Pay rent") < top("Wash car") && top("Wash car") < top("Buy milk"))
             // 過ぎると、重要は上へ、完了済みは下へ移る
             compose.waitUntil(15_000) { top("Buy milk") < top("Pay rent") && top("Pay rent") < top("Wash car") }
-            // サーバーには、完了者と完了時刻、重要が書かれている
+            // サーバーには、完了と完了時刻、重要が書かれている
             Backend.await(what = "完了の書き込み") {
-                todoByTitle(familyId, "Wash car")?.takeIf { it["done"] == true && it["doneBy"] == uid && it["doneAt"] != null }
+                todoByTitle(familyId, "Wash car")?.takeIf { it["done"] == true && it["doneAt"] != null }
             }
             Backend.await(what = "重要の書き込み") { todoByTitle(familyId, "Buy milk")?.takeIf { it["important"] == true } }
 

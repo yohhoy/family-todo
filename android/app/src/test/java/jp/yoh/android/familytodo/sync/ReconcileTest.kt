@@ -54,7 +54,7 @@ class ReconcileTest {
             Field.DUE_DATE to base.copy(dueDate = "2026-12-24"),
             Field.IMPORTANT to base.copy(important = true),
             Field.ORDER to base.copy(order = 2.0),
-            Field.DONE to base.copy(done = true, doneBy = "u1", doneAt = 1),
+            Field.DONE to base.copy(done = true, doneAt = 1),
         )
         for ((field, local) in changed) {
             assertTrue(field, reconcile(setOf(field), local, base).lost)
@@ -64,17 +64,17 @@ class ReconcileTest {
 
     @Test
     fun bothCompletingTheSameTodoIsNotReported() {
-        val mine = base.copy(done = true, doneBy = "me", doneAt = 10)
-        val theirs = base.copy(done = true, doneBy = "papa", doneAt = 5)
+        val mine = base.copy(done = true, doneAt = 10)
+        val theirs = base.copy(done = true, doneAt = 5)
         val r = reconcile(setOf(Field.DONE), mine, theirs)
         assertFalse(r.lost)
-        assertEquals("papa", r.todo?.doneBy) // 完了者はサーバー（先に完了した人）に合わせる
+        assertEquals(5L, r.todo?.doneAt) // 完了時刻はサーバー（先に完了した人）に合わせる
     }
 
     @Test
     fun bothCompletingStillReportsOtherLostFields() {
-        val mine = base.copy(done = true, doneBy = "me", important = true)
-        val theirs = base.copy(done = true, doneBy = "papa", important = false)
+        val mine = base.copy(done = true, important = true)
+        val theirs = base.copy(done = true, important = false)
         assertTrue(reconcile(setOf(Field.DONE, Field.IMPORTANT), mine, theirs).lost)
         val theirsImportant = theirs.copy(important = true)
         assertFalse(reconcile(setOf(Field.DONE, Field.IMPORTANT), mine, theirsImportant).lost)
@@ -83,7 +83,7 @@ class ReconcileTest {
     @Test
     fun undoneByMeButDoneOnServerIsLost() {
         // 自分は完了を取り消したが、サーバーでは完了のまま
-        val r = reconcile(setOf(Field.DONE), base, base.copy(done = true, doneBy = "papa"))
+        val r = reconcile(setOf(Field.DONE), base, base.copy(done = true))
         assertTrue(r.lost)
     }
 

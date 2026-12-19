@@ -29,7 +29,7 @@ class LocalStoreTest {
             lastSyncAt = 120,
             todos = mapOf(
                 "t1" to TodoItem(
-                    id = "t1", categoryId = "c1", title = "🛒 牛乳", note = "2本", done = true, doneBy = "u1",
+                    id = "t1", categoryId = "c1", title = "🛒 牛乳", note = "2本", done = true,
                     doneAt = 110, assigneeUid = "u2", dueDate = "2026-12-18", important = true, order = -1.5,
                     createdBy = "u1", createdAt = 1, updatedAt = 110,
                 ),

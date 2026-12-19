@@ -65,7 +65,6 @@ function newTodoData(uid: string, overrides: Record<string, unknown> = {}) {
     title: "牛乳を買う",
     note: "",
     done: false,
-    doneBy: null,
     doneAt: null,
     assigneeUid: null,
     dueDate: null,
@@ -182,7 +181,7 @@ describe("todos", () => {
   it("outsiders cannot update, complete or delete a todo", async () => {
     const changes = (uid: string): Record<string, unknown>[] => [
       { title: "x" },
-      { done: true, doneBy: uid, doneAt: serverTimestamp() },
+      { done: true, doneAt: serverTimestamp() },
       { deleted: true, deletedAt: serverTimestamp() },
     ];
     for (const db of [as("eve"), env.unauthenticatedContext().firestore()]) {
@@ -204,19 +203,18 @@ describe("todos", () => {
     await assertSucceeds(upd({ title: "x" }));
   });
 
-  it("completes as yourself with the server time, and can undo", async () => {
+  it("completes with the server time, and can undo", async () => {
     const db = as("bob");
     const ref = doc(db, `families/${F}/todos/t1`);
-    await assertFails(updateDoc(ref, { done: true, doneBy: "alice", doneAt: serverTimestamp(), updatedAt: serverTimestamp() }));
-    await assertFails(updateDoc(ref, { done: true, doneBy: "bob", doneAt: Timestamp.now(), updatedAt: serverTimestamp() }));
-    await assertSucceeds(updateDoc(ref, { done: true, doneBy: "bob", doneAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { done: true, doneAt: Timestamp.now(), updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { done: true, doneAt: serverTimestamp(), updatedAt: serverTimestamp() }));
     // もう一人が同じ TODO を完了しようとすると拒否される（二重完了）
     await assertFails(
-      updateDoc(doc(as("alice"), `families/${F}/todos/t1`), { done: true, doneBy: "alice", doneAt: serverTimestamp(), updatedAt: serverTimestamp() }),
+      updateDoc(doc(as("alice"), `families/${F}/todos/t1`), { done: true, doneAt: serverTimestamp(), updatedAt: serverTimestamp() }),
     );
     // 完了済みのままでも、星などほかの項目は変えられる
     await assertSucceeds(updateDoc(doc(as("alice"), `families/${F}/todos/t1`), { important: true, updatedAt: serverTimestamp() }));
-    await assertSucceeds(updateDoc(ref, { done: false, doneBy: null, doneAt: null, updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { done: false, doneAt: null, updatedAt: serverTimestamp() }));
   });
 
   it("deletes by marking with the server time; deleted todos are frozen", async () => {
@@ -238,7 +236,7 @@ describe("todos", () => {
       updateDoc(doc(ctx.firestore(), `families/${F}/todos/t1`), { assigneeUid: "former" }),
     );
     const ref = doc(as("alice"), `families/${F}/todos/t1`);
-    await assertSucceeds(updateDoc(ref, { done: true, doneBy: "alice", doneAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { done: true, doneAt: serverTimestamp(), updatedAt: serverTimestamp() }));
   });
 });
 

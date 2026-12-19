@@ -115,9 +115,9 @@ class TodoRepository(
     }
 
     /** 完了と取り消し。猶予期間のあいだは元の位置に残す（設計書6章） */
-    suspend fun toggleDone(id: String) = toggle(id, Field.DONE, { t, uid, now -> t.toggledDone(uid, now) }) { t ->
+    suspend fun toggleDone(id: String) = toggle(id, Field.DONE, { t, now -> t.toggledDone(now) }) { t ->
         if (t.done) {
-            mapOf(Field.DONE to true, Field.DONE_BY to t.doneBy, Field.DONE_AT to FieldValue.serverTimestamp())
+            mapOf(Field.DONE to true, Field.DONE_AT to FieldValue.serverTimestamp())
         } else {
             UNDONE
         }
@@ -140,7 +140,7 @@ class TodoRepository(
 
     /** 重要マークの切り替え。家族共通（設計書2章） */
     suspend fun toggleImportant(id: String) =
-        toggle(id, Field.IMPORTANT, { t, _, now -> t.copy(important = !t.important, updatedAt = now) }) { t ->
+        toggle(id, Field.IMPORTANT, { t, now -> t.copy(important = !t.important, updatedAt = now) }) { t ->
             mapOf(Field.IMPORTANT to t.important)
         }
 
@@ -148,15 +148,15 @@ class TodoRepository(
     private suspend fun toggle(
         id: String,
         field: String,
-        toggled: (todo: TodoItem, uid: String, now: Long) -> TodoItem,
+        toggled: (todo: TodoItem, now: Long) -> TodoItem,
         changes: (TodoItem) -> Map<String, Any?>,
     ) {
-        val (uid, familyId) = session()
+        val (_, familyId) = session()
         val now = clock()
         var updated: TodoItem? = null
         val state = store.update { s ->
             val t = s.todos[id] ?: return@update s
-            val u = toggled(t, uid, now).also { updated = it }
+            val u = toggled(t, now).also { updated = it }
             s.withGrace(t, now).withTodo(u, listOf(field))
         }
         val u = updated ?: return
@@ -315,6 +315,6 @@ class TodoRepository(
         private const val TAG = "TodoRepository"
 
         /** 未完了に戻すときに書く項目 */
-        private val UNDONE = mapOf(Field.DONE to false, Field.DONE_BY to null, Field.DONE_AT to null)
+        private val UNDONE = mapOf(Field.DONE to false, Field.DONE_AT to null)
     }
 }

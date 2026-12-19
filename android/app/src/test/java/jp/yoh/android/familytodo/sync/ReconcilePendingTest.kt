@@ -31,7 +31,7 @@ class ReconcilePendingTest {
     }
 
     private fun toggleDone() {
-        state = state.withTodo(state.todos.getValue("t1").toggledDone("me", 10), listOf(Field.DONE))
+        state = state.withTodo(state.todos.getValue("t1").toggledDone(now = 10), listOf(Field.DONE))
     }
 
     private fun rename(name: String) {

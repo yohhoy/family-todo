@@ -24,10 +24,8 @@ fun reconcile(fields: Set<String>, local: TodoItem?, server: TodoItem?): Reconci
     val lost = when {
         Field.DELETED in fields -> true // 削除が拒否された
         local == null -> false
-        fields.all { sameField(it, local, server) } -> false
-        // 2人が同じ TODO を完了した場合は、失われた変更がないので何も表示しない
-        else -> !(Field.DONE in fields && local.done && server.done &&
-            fields.all { it == Field.DONE || sameField(it, local, server) })
+        // 2人が同じ TODO を完了した場合は、どちらも完了で同じなので、失われた変更にならない
+        else -> !fields.all { sameField(it, local, server) }
     }
     return Reconciled(todo = server, lost = lost)
 }

@@ -176,7 +176,7 @@ class MergeTest {
     @Test
     fun unsentFieldsKeepTheLocalValueAndOthersTakeTheServer() {
         val mine = before.copy(
-            todos = mapOf("b" to todo("b", 100, title = "自分の題名").copy(done = true, doneBy = "me", doneAt = now)),
+            todos = mapOf("b" to todo("b", 100, title = "自分の題名").copy(done = true, doneAt = now)),
             pending = mapOf("b" to setOf(Field.TITLE, Field.DONE)),
         )
         val server = todo("b", 120, title = "古い題名").copy(note = "パパのメモ")
@@ -184,7 +184,6 @@ class MergeTest {
             val t = mine.merged(fetched(listOf(server), full = full), now, zone).todos.getValue("b")
             assertEquals("自分の題名", t.title)
             assertTrue(t.done)
-            assertEquals("me", t.doneBy)
             assertEquals("パパのメモ", t.note) // 自分が変えていない項目はサーバーの内容
             assertEquals(120L, t.updatedAt)
         }

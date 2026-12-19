@@ -128,14 +128,12 @@ class EditsTest {
     // ----- 完了と猶予期間 -----
 
     @Test
-    fun togglingDoneRecordsWhoAndWhenAndUndoClearsThem() {
-        val done = old.toggledDone("me", now = 50)
+    fun togglingDoneRecordsWhenAndUndoClearsIt() {
+        val done = old.toggledDone(now = 50)
         assertTrue(done.done)
-        assertEquals("me", done.doneBy)
         assertEquals(50L, done.doneAt)
-        val undone = done.toggledDone("papa", now = 60)
+        val undone = done.toggledDone(now = 60)
         assertFalse(undone.done)
-        assertNull(undone.doneBy)
         assertNull(undone.doneAt)
         assertEquals(60L, undone.updatedAt)
     }
@@ -143,15 +141,15 @@ class EditsTest {
     /** 昨日以前の完了は端末内に無いので、履歴で読んだ内容から戻す（設計書6章） */
     @Test
     fun undoingFromHistoryBringsTheTodoBackWithItsOtherFields() {
-        val done = old.copy(done = true, doneBy = "papa", doneAt = 100, important = true, order = 3.0)
+        val done = old.copy(done = true, doneAt = 100, important = true, order = 3.0)
         val s = LocalState(uid = "mama").withUndoneFromHistory(done, now = 500)!!
-        assertEquals(done.copy(done = false, doneBy = null, doneAt = null, updatedAt = 500), s.todos["t1"])
+        assertEquals(done.copy(done = false, doneAt = null, updatedAt = 500), s.todos["t1"])
         assertEquals(setOf(Field.DONE), s.pending["t1"])
     }
 
     @Test
     fun undoingFromHistoryKeepsUnsentLocalChangesAndEndsTheGrace() {
-        val done = old.copy(done = true, doneBy = "papa", doneAt = 100)
+        val done = old.copy(done = true, doneAt = 100)
         val local = LocalState(uid = "mama", grace = mapOf("t1" to GraceMark(9_999, false, false, null)))
             .withTodo(done.copy(title = "豆乳"), listOf(Field.TITLE))
         val s = local.withUndoneFromHistory(done, now = 500)!!

@@ -71,10 +71,10 @@ fun TodoItem.withChanges(changes: Map<String, Any?>, now: Long): TodoItem = copy
     updatedAt = now,
 )
 
-/** 完了と取り消し。完了者は自分、完了時刻は端末の時刻（サーバーにはサーバーの時刻を書く） */
-fun TodoItem.toggledDone(uid: String, now: Long): TodoItem =
-    if (done) copy(done = false, doneBy = null, doneAt = null, updatedAt = now)
-    else copy(done = true, doneBy = uid, doneAt = now, updatedAt = now)
+/** 完了と取り消し。完了時刻は端末の時刻（サーバーにはサーバーの時刻を書く） */
+fun TodoItem.toggledDone(now: Long): TodoItem =
+    if (done) copy(done = false, doneAt = null, updatedAt = now)
+    else copy(done = true, doneAt = now, updatedAt = now)
 
 /**
  * 履歴の TODO を未完了に戻す（設計書6章）。昨日以前の完了は端末内に無いので、履歴で読んだ内容を取り込む。
@@ -84,7 +84,7 @@ fun TodoItem.toggledDone(uid: String, now: Long): TodoItem =
 fun LocalState.withUndoneFromHistory(fromHistory: TodoItem, now: Long): LocalState? {
     val id = fromHistory.id
     if (Field.DELETED in pending[id].orEmpty()) return null
-    val undone = (todos[id] ?: fromHistory).copy(done = false, doneBy = null, doneAt = null, updatedAt = now)
+    val undone = (todos[id] ?: fromHistory).copy(done = false, doneAt = null, updatedAt = now)
     return copy(grace = grace - id).withTodo(undone, listOf(Field.DONE))
 }
 

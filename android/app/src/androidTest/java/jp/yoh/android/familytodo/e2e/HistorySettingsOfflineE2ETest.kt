@@ -216,7 +216,7 @@ class HistorySettingsOfflineE2ETest {
             compose.onNodeWithContentDescription(s(R.string.back)).performClick()
             compose.waitUntil(5_000) { exists(button(R.string.mark_done, "Wash car")) }
             Backend.await(what = "完了の取り消し") {
-                Backend.get("families/$familyId/todos/$id")?.takeIf { it["done"] == false && it["doneBy"] == null && it["doneAt"] == null }
+                Backend.get("families/$familyId/todos/$id")?.takeIf { it["done"] == false && it["doneAt"] == null }
             }
         }
     }

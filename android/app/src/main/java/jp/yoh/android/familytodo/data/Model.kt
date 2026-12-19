@@ -34,7 +34,6 @@ data class TodoItem(
     val title: String,
     val note: String = "",
     val done: Boolean = false,
-    val doneBy: String? = null,
     val doneAt: Long? = null,
     val assigneeUid: String? = null,
     /** 期限日 "YYYY-MM-DD" */
@@ -196,7 +195,6 @@ object Field {
     const val TITLE = "title"
     const val NOTE = "note"
     const val DONE = "done"
-    const val DONE_BY = "doneBy"
     const val DONE_AT = "doneAt"
     const val ASSIGNEE = "assigneeUid"
     const val DUE_DATE = "dueDate"

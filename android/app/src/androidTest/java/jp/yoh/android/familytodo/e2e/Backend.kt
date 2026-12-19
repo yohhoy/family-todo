@@ -75,7 +75,7 @@ object Backend {
 
     /**
      * 家族の一員としてアプリと同じ形で TODO を追加する（セキュリティルールを通る）。
-     * TODO の作成と家族の changedAt の更新を1回で書く。done なら完了者は user、完了時刻はサーバー時刻
+     * TODO の作成と家族の changedAt の更新を1回で書く。done なら完了時刻はサーバー時刻
      */
     fun addTodoAs(
         user: User,
@@ -97,7 +97,6 @@ object Backend {
             .put("createdBy", str(user.uid))
         dueDate?.let { todo.put("dueDate", str(it)) }
         assigneeUid?.let { todo.put("assigneeUid", str(it)) }
-        if (done) todo.put("doneBy", str(user.uid))
         val transforms = JSONArray().put(serverTime("createdAt")).put(serverTime("updatedAt"))
         if (done) transforms.put(serverTime("doneAt"))
         commitWithChangedAt(user, familyId, "todos/$todoId", todo, transforms)
