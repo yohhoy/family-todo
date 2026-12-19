@@ -11,7 +11,7 @@
 
 - `google-services.json`、署名鍵、サービスアカウントの JSON、`.dev.vars` はコミットしない（`.gitignore` 済み）。新しい種類の秘密情報を足すときは、`.gitignore` も足す
 - パッケージ名は `jp.yoh.android.familytodo`。対応は Android 17（API 37）以降のみ
-- 作業の区切りごとに、テストが通った状態でコミットする。push はユーザーに頼まれたときに、`main` だけを行う（GitHub で公開しているので、`--all` や `--mirror` は使わない）
+- 作業の区切りごとに、テストが通った状態でコミットする。push はユーザーに頼まれたときに、頼まれたブランチだけを行う（GitHub で公開しているので、`--all` や `--mirror` は使わない）
 - 不具合を直したら、回帰テストを足す。自動化できなければ、`docs/test-plan.md` の手動チェックリストに足す
 - 要件やテストを変えたら、`docs/test-plan.md` の対応表も直す
 
