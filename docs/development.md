@@ -85,6 +85,8 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 
 ※ は `check.sh` に入れていない。
 
+同期のランダム試験は `test/random-sync` ブランチに置いてある（`main` には入れない。消さない）。同期の処理を大きく変えたときに、`main` へ rebase して `scripts/monkey.sh` で流す。
+
 `worker/` の `npm test` は、エミュレータが無いと結合テストを飛ばす（skipped と表示され、失敗にはならない）。結合テストは `npm run test:emulator` で必ず動かす。
 
 ## E2E テスト
