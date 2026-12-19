@@ -67,7 +67,7 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 
 `full`、`e2e`、`all`、`scripts/e2e.sh`、`scripts/screenshots.sh` は、エミュレータを取り合わないよう、この PC で同時に1つしか動かない（worktree が違っても同じ）。
 - 使用中なら、使っている処理を表示して終わる（終了コード 75）。最初の引数か段階のあとに `--wait` を付けると、空くまで待つ
-- 実行中は自動スリープを防ぐ（macOS のみ）。ふたを閉じたときのスリープは防げない
+- 順番待ちの間と実行中、終わってから2分間は、自動スリープを防ぐ（macOS のみ。次のテストとの間で防止が途切れると、すぐスリープに入ることがあるため）。ふたを閉じたときのスリープは防げない
 - E2E は20分で終わらなければ失敗にする。`FAMILY_TODO_E2E_TIMEOUT=40m` のように変えられる
 
 下のコマンドを直接使うときはロックがかからない。エミュレータを使うものは `scripts/test_lock.py --wait -- <コマンド>` で包む。
@@ -77,6 +77,7 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 | テスト | 実行 |
 |---|---|
 | Android 単体 | `cd android && ./gradlew testDebugUnitTest lintDebug` |
+| 順番待ちとスリープ防止（`scripts/test_lock.py` を変えたとき。`check.sh` には入れていない） | `python3 scripts/test_lock_test.py` |
 | Worker 単体 | `cd worker && npm run typecheck && npm run lint && npm test` |
 | Worker 結合（Firestore エミュレータ） | `cd worker && npm run test:emulator` |
 | Firestore ルール | `cd firebase && npm test` |

@@ -5,7 +5,7 @@
 
 テストのたびにエミュレータの中身を消すため、複数のセッションや worktree から同時に流すと互いのデータを壊す。
 - 使用中なら、使っている処理を表示して 75 で終わる。--wait を付けると、空くまで待つ
-- 実行中は Mac の自動スリープを防ぐ（スリープするとテストが止まり、時間切れで失敗する）
+- 順番待ちの間から、終わって2分後まで、Mac の自動スリープを防ぐ（スリープするとテストが止まり、時間切れで失敗する）
 - ロックは flock なので、途中で強制終了しても残らない
 """
 import fcntl
@@ -20,6 +20,23 @@ import time
 LOCK = f"/tmp/family-todo-test-{os.getuid()}.lock"
 HELD = "FAMILY_TODO_TEST_LOCK"  # ロックの中で動いていることを、子のスクリプトに伝える
 IN_USE = 75
+LINGER_SECONDS = 120  # 終わったあともスリープを防ぎ続ける秒数
+
+
+def keep_awake() -> None:
+    """この処理が動いている間と、そのあと LINGER_SECONDS 秒は、自動スリープを防ぐ。
+
+    長く操作のない Mac は、防止が一瞬でも切れるとすぐスリープに入り始め、そのあとで防止し直しても止まらない。
+    前のテストの防止が切れてから次が防ぎ始めるまでに隙間ができないよう、前後を重ねる。
+    """
+    if not shutil.which("caffeinate"):
+        return
+    watch = 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; sleep "$2"'
+    # 呼び出し元の出力やプロセスグループを持ち続けると、終わったあとも呼び出し元が待たされるので切り離す
+    subprocess.Popen(
+        ["caffeinate", "-i", "sh", "-c", watch, "keep-awake", str(os.getpid()), str(LINGER_SECONDS)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
 
 
 def main() -> int:
@@ -48,6 +65,7 @@ def main() -> int:
                     return IN_USE
                 print("空くまで待ちます", file=sys.stderr, flush=True)
                 announced = True
+                keep_awake()
             time.sleep(2)
 
     lock.seek(0)
@@ -55,8 +73,8 @@ def main() -> int:
     lock.write(f"PID {os.getpid()}、{time.strftime('%m-%d %H:%M:%S')} 開始、{os.getcwd()}、{' '.join(command)}\n")
     lock.flush()
 
-    if shutil.which("caffeinate"):
-        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+    if not announced:
+        keep_awake()
 
     child = subprocess.Popen(command, env={**os.environ, HELD: "1"})
     signal.signal(signal.SIGTERM, lambda *_: child.terminate())
