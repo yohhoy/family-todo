@@ -23,11 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.DueStatus
@@ -101,9 +103,11 @@ fun initialOf(state: LocalState, uid: String?): String? {
 
 @Composable
 fun AssigneeBadge(text: String, modifier: Modifier = Modifier) {
+    // 大きな文字の設定でも頭文字が欠けないよう、文字に合わせて広げる
+    val size = with(LocalDensity.current) { 24.sp.toDp() }.coerceAtLeast(24.dp)
     Box(
         modifier
-            .size(24.dp)
+            .size(size)
             .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
         contentAlignment = Alignment.Center,
     ) {

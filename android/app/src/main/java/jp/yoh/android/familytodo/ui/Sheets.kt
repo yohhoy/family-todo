@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -70,6 +71,11 @@ import kotlinx.serialization.json.Json
 @Composable
 private fun rememberFullSheetState(): SheetState =
     rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
+
+/** シートの中身。横向きや大きな文字で入りきらないときは、キーボードの上でスクロールする */
+@Composable
+private fun Modifier.sheetContent(): Modifier =
+    imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)
 
 /** 入力欄の下に出す、残りの文字数 */
 @Composable
@@ -137,7 +143,7 @@ fun AddTodoSheet(
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding()) {
+        Column(Modifier.sheetContent()) {
             TitleField(
                 title,
                 onChange = { title = it },
@@ -225,7 +231,7 @@ fun EditTodoSheet(
     }
 
     ModalBottomSheet(onDismissRequest = ::saveAndClose, sheetState = rememberFullSheetState()) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).imePadding()) {
+        Column(Modifier.sheetContent()) {
             TitleField(title, onChange = { title = it }, isError = title.isBlank())
             OutlinedTextField(
                 value = note,

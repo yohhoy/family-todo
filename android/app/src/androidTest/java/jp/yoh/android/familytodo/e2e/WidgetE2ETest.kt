@@ -28,13 +28,21 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.TimeZone
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.isOnline
+import jp.yoh.android.familytodo.sync.WidgetRedrawWorker
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.isRed
 import jp.yoh.android.familytodo.widget.TodoWidgetReceiver
@@ -206,6 +214,60 @@ class WidgetE2ETest {
             assertTrue(isRed(widgetText(formatDue(yesterday, today)).currentTextColor))
             assertFalse(isRed(widgetText(formatDue(tomorrow, today)).currentTextColor))
         }
+    }
+
+    /**
+     * オフラインのまま日付が変わっても、描き直しの作業だけで、期限の色と前日の完了が切り替わる（設計書8章）。
+     * 日付が変わるのを待つ代わりに、アプリの時間帯を22時から翌1時にずらす。1時間おきの登録は PeriodicWorkTest
+     */
+    @Test
+    fun redrawAfterMidnightUpdatesTheWidgetOffline() {
+        val zone = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(zoneWhereTimeIs(hour = 22))
+            with(app) {
+                val familyId = signInAndCreateFamily()
+                val categoryId = Backend.list("families/$familyId/categories").keys.single()
+                val due = LocalDate.now()
+                place(ViewTarget.All)
+                goOffline()
+                val twoHoursAgo = System.currentTimeMillis() - 2 * 3600_000
+                runBlocking {
+                    context.graph.store.update { st ->
+                        val late = TodoItem("late", categoryId, "Pay rent", dueDate = due.toString())
+                        val done = TodoItem("done", categoryId, "Wash car", done = true, doneBy = uid(), doneAt = twoHoursAgo)
+                        st.copy(todos = mapOf(late.id to late, done.id to done))
+                    }
+                }
+                find(By.text("Wash car"))
+                assertFalse(isRed(widgetText(formatDue(due.toString(), due)).currentTextColor))
+
+                // 描画の処理が残っている間は描き直しにならないことがあるので、夜中と同じように終わってから始める
+                val works = WorkManager.getInstance(context)
+                Backend.await(timeoutMs = 120_000, what = "描画の処理の終わり") {
+                    true.takeIf { works.getWorkInfosByTag("androidx.glance.session.SessionWorker").get().none { it.state == WorkInfo.State.RUNNING } }
+                }
+                TimeZone.setDefault(zoneWhereTimeIs(hour = 25))
+                val today = LocalDate.now()
+                assertEquals(due.plusDays(1), today)
+                works.enqueue(OneTimeWorkRequestBuilder<WidgetRedrawWorker>().build())
+
+                assertTrue("前日の完了が残っている", device.wait(Until.gone(By.text("Wash car")), WAIT_MS))
+                find(By.text("Pay rent"))
+                assertTrue("期限切れが赤くない", isRed(widgetText(formatDue(due.toString(), today)).currentTextColor))
+            }
+        } finally {
+            TimeZone.setDefault(zone)
+        }
+    }
+
+    /** いまが hour 時になる時間帯（25 なら翌日の1時） */
+    private fun zoneWhereTimeIs(hour: Int): TimeZone {
+        val now = Instant.now().atOffset(ZoneOffset.UTC)
+        var minutes = 22 * 60 - (now.hour * 60 + now.minute)
+        if (minutes <= -12 * 60) minutes += 24 * 60
+        if (minutes > 12 * 60) minutes -= 24 * 60
+        return TimeZone.getTimeZone(ZoneOffset.ofTotalSeconds((minutes + (hour - 22) * 60) * 60))
     }
 
     /** 最小の大きさでも見出しが欠けず、残りはスクロールで見える。広げると全件が出る（設計書5章） */

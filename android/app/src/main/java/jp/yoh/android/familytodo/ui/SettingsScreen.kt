@@ -43,6 +43,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -158,11 +161,13 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
                 Text(stringResource(R.string.save))
             }
         }
-        Text(stringResource(R.string.grace_seconds, grace.value.roundToInt()))
+        val graceLabel = stringResource(R.string.grace_seconds, grace.value.roundToInt())
+        Text(graceLabel)
         Slider(
             state = grace,
             onValueChange = { grace.value = it },
             onValueChangeFinished = { vm.setGraceSeconds(grace.value.roundToInt()) },
+            modifier = Modifier.semantics { contentDescription = graceLabel },
         )
         Text(stringResource(R.string.grace_lead), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -226,10 +231,13 @@ private fun DeleteCategoryDialog(target: Category, destinations: List<Category>,
                 Text(stringResource(R.string.category_delete_lead))
                 for (c in destinations) {
                     Row(
-                        Modifier.fillMaxWidth().selectable(selected = dest == c.id, onClick = { dest = c.id }).padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth()
+                            .selectable(selected = dest == c.id, role = Role.RadioButton, onClick = { dest = c.id })
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = dest == c.id, onClick = { dest = c.id })
+                        // 押すのは行全体。ボタンだけを別に押せると、読み上げで名前のない部品になる
+                        RadioButton(selected = dest == c.id, onClick = null, modifier = Modifier.padding(12.dp))
                         Text(c.name)
                     }
                 }

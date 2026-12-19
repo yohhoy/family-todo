@@ -1,0 +1,237 @@
+package jp.yoh.android.familytodo.e2e
+
+import android.content.res.Configuration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.time.LocalDate
+import jp.yoh.android.familytodo.BuildConfig
+import jp.yoh.android.familytodo.MainActivity
+import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.graph
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** 端末の使い方の違い（画面の回転、大きな文字、読み上げ）の E2E。実行方法は FamilyTodoE2ETest と同じ */
+@RunWith(AndroidJUnit4::class)
+class DisplayE2ETest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app = AppDriver(compose)
+
+    @Before
+    fun setUp() {
+        assumeTrue("Firebase エミュレータ向けのビルドではない", BuildConfig.USE_FIREBASE_EMULATORS)
+        Backend.reset()
+    }
+
+    @After
+    fun restoreDevice() {
+        setFontScale(1f)
+        app.device.setOrientationNatural()
+        app.device.unfreezeRotation()
+    }
+
+    /** 編集シートの入力は回転しても残り、閉じるまで保存しない（設計書3章） */
+    @Test
+    fun rotatingKeepsTheEditSheetAndSavesOnlyWhenClosed() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            addTodo("Buy milk")
+            compose.onNode(row("Buy milk")).performClick()
+            val note = hasText(s(R.string.note_hint)) and hasSetTextAction()
+            compose.waitUntil(5_000) { exists(note) }
+            compose.onNode(note).performTextInput("2 bottles")
+            compose.onNode(hasText(s(R.string.important)) and hasClickAction()).performClick()
+
+            rotate()
+            compose.waitUntil(10_000) { exists(note and hasText("2 bottles")) }
+            assertEquals("回転では保存しない", "", runBlocking { context.graph.store.current().todos.values.single().note })
+            reach(s(R.string.delete))
+
+            closeSheet()
+            Backend.await(what = "編集の保存") {
+                Backend.list("families/$familyId/todos").values.single().takeIf { it["note"] == "2 bottles" && it["important"] == true }
+            }
+        }
+    }
+
+    /** 追加シートの入力は回転しても残り、横向きでも登録できる（設計書6章） */
+    @Test
+    fun rotatingKeepsTheAddSheet() {
+        with(app) {
+            signInAndCreateFamily()
+            compose.onNodeWithContentDescription(s(R.string.add)).performClick()
+            val title = hasText(s(R.string.title_hint)) and hasSetTextAction()
+            compose.waitUntil(5_000) { exists(title) }
+            compose.onNode(title).performTextInput("Buy milk")
+
+            rotate()
+            compose.waitUntil(10_000) { exists(title and hasText("Buy milk")) }
+            reach(s(R.string.add))
+            compose.onNode(hasText(s(R.string.add)) and hasClickAction()).performClick()
+            compose.waitUntil(5_000) { !exists(title) && exists(row("Buy milk")) }
+        }
+    }
+
+    /** 文字を最大（2倍）にしても、文字が欠けず、シートのボタンに届く */
+    @Test
+    fun largestFontDoesNotCutTextOrButtons() {
+        with(app) {
+            prepareTodos()
+            setFontScale(2f)
+            compose.waitUntil(10_000) { activityConfiguration().fontScale == 2f && exists(row("Buy milk")) }
+            val cut = mutableListOf<String>()
+            visitScreens { screen -> cutTexts().mapTo(cut) { "$screen: $it" } }
+            assertEquals("欠けている文字", emptyList<String>(), cut)
+        }
+    }
+
+    /** 押せるものとスライダーには、読み上げる名前がある */
+    @Test
+    fun everyControlHasALabel() {
+        with(app) {
+            prepareTodos()
+            val unnamed = mutableListOf<String>()
+            visitScreens { screen -> unnamedControls().mapTo(unnamed) { "$screen: $it" } }
+            assertEquals("名前のない部品", emptyList<String>(), unnamed)
+        }
+    }
+
+    // ----- 画面を順に開く -----
+
+    /** 期限日・割当者・重要の付いた TODO、完了済み、2つ目のカテゴリを用意する */
+    private fun AppDriver.prepareTodos() {
+        val familyId = signInAndCreateFamily()
+        val categoryId = Backend.list("families/$familyId/categories").keys.single()
+        val me = appUser()
+        Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
+        Backend.addTodoAs(
+            me, familyId, categoryId, "milk", "Buy milk",
+            important = true, dueDate = LocalDate.now().minusDays(1).toString(), assigneeUid = me.uid,
+        )
+        Backend.addTodoAs(me, familyId, categoryId, "car", "Wash car", done = true)
+        refresh(untilShown = "Buy milk")
+    }
+
+    /** 主な画面、メニュー、シート、ダイアログを順に開き、それぞれで check を呼ぶ */
+    private fun AppDriver.visitScreens(check: (screen: String) -> Unit) {
+        fun visit(name: String, shown: String) {
+            compose.waitUntil(15_000) { exists(hasText(shown)) }
+            compose.waitForIdle()
+            check(name)
+        }
+        visit("一覧", "Buy milk")
+        compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
+        visit("並べ方", s(R.string.sort_title_asc))
+        device.pressBack()
+        compose.waitUntil(5_000) { !exists(hasText(s(R.string.sort_title_asc))) }
+
+        compose.onNodeWithContentDescription(s(R.string.add)).performClick()
+        visit("追加シート", s(R.string.title_hint))
+        compose.onNode(hasText(s(R.string.title_hint)) and hasSetTextAction()).performTextInput("Read book")
+        reach(s(R.string.add))
+        compose.onNode(hasText(s(R.string.add)) and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { exists(row("Read book")) && !exists(hasText(s(R.string.title_hint))) }
+
+        compose.onNode(row("Buy milk")).performClick()
+        visit("編集シート", s(R.string.note_hint))
+        reach(s(R.string.delete))
+        compose.onNodeWithText(s(R.string.delete)).performClick()
+        visit("削除の確認", s(R.string.delete_confirm))
+        compose.onNodeWithText(s(R.string.cancel)).performClick()
+        compose.waitUntil(5_000) { !exists(hasText(s(R.string.delete_confirm))) }
+        closeSheet()
+
+        openMenuItem(R.string.history)
+        visit("履歴", "Wash car")
+        compose.onNodeWithContentDescription(s(R.string.back)).performClick()
+
+        openSettings()
+        compose.onNodeWithText(s(R.string.advanced)).performScrollTo().performClick()
+        visit("設定", s(R.string.invite))
+        categoryDeleteButton("School").performScrollTo().performClick()
+        visit("カテゴリの削除", s(R.string.category_delete_lead))
+        compose.onNodeWithText(s(R.string.cancel)).performClick()
+    }
+
+    // ----- 調べ方 -----
+
+    /** 文字の一部が入りきらずに切れているもの。「…」で省略すると決めたもの（題名など）と入力欄は除く */
+    private fun AppDriver.cutTexts(): List<String> {
+        val texts = SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)
+        return compose.onAllNodes(texts, useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { SemanticsActions.SetText !in it.config }
+            .mapNotNull { node ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                compose.runOnIdle { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) }
+                layouts.firstOrNull { it.isCut() && it.layoutInput.overflow != TextOverflow.Ellipsis }
+                    ?.let { "${node.texts().joinToString()}（枠 ${it.size}、文字 ${it.widest()} x ${it.multiParagraph.height}）" }
+            }
+    }
+
+    /** hasVisualOverflow は1ピクセル未満の端数でも true になるので、はみ出した長さで見る */
+    private fun TextLayoutResult.isCut(): Boolean =
+        multiParagraph.didExceedMaxLines || multiParagraph.height > size.height + 1 || widest() > size.width + 1
+
+    /** いちばん長い行の幅。中央寄せの行は割り当てられた幅になるので、1行だけなら字そのものの幅を使う */
+    private fun TextLayoutResult.widest(): Float =
+        if (lineCount == 1) multiParagraph.maxIntrinsicWidth else (0 until lineCount).maxOf { getLineRight(it) - getLineLeft(it) }
+
+    private fun AppDriver.unnamedControls(): List<String> {
+        val controls = hasClickAction() or SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+        return compose.onAllNodes(controls).fetchSemanticsNodes().filter { it.name().isBlank() }
+            .map { "${it.config.getOrNull(SemanticsProperties.Role) ?: "部品"} ${it.boundsInRoot}" }
+    }
+
+    private fun SemanticsNode.name(): String =
+        (config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text })
+            .joinToString("")
+
+    /** シートの中のボタンが、必要ならスクロールして、欠けずに画面に入る */
+    private fun AppDriver.reach(text: String) {
+        val button = compose.onNode(hasText(text) and hasClickAction())
+        runCatching { button.performScrollTo() } // スクロールできない場所なら、そのまま見えているかを見る
+        compose.waitForIdle()
+        val node = button.fetchSemanticsNode()
+        // boundsInRoot は、画面やスクロールの枠からはみ出した分が切り取られている
+        assertTrue("「$text」が欠けている: ${node.boundsInRoot} / ${node.size}", node.boundsInRoot.height >= node.size.height - 1)
+    }
+
+    private fun rotate() {
+        app.device.setOrientationLandscape()
+        compose.waitUntil(10_000) { activityConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE }
+    }
+
+    private fun setFontScale(scale: Float) {
+        app.device.executeShellCommand("settings put system font_scale $scale")
+    }
+
+    private fun activityConfiguration(): Configuration {
+        lateinit var config: Configuration
+        compose.activityRule.scenario.onActivity { config = it.resources.configuration }
+        return config
+    }
+}
