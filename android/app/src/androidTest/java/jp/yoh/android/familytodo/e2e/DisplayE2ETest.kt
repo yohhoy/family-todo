@@ -71,9 +71,13 @@ class DisplayE2ETest {
             compose.waitUntil(5_000) { exists(note) }
             compose.onNode(note).performTextInput("2 bottles")
             compose.onNode(hasText(s(R.string.important)) and hasClickAction()).performClick()
+            // 「重要」だけが保存されずに失敗したことがある。押せていないのか、回転で消えたのかを見分ける
+            val important = hasText(s(R.string.important)) and isSelected()
+            assertTrue("回転の前に「重要」が選ばれている", exists(important))
 
             rotate()
             compose.waitUntil(10_000) { exists(note and hasText("2 bottles")) }
+            assertTrue("回転の後も「重要」が選ばれている", exists(important))
             assertEquals("回転では保存しない", "", runBlocking { context.graph.store.current().todos.values.single().note })
             reach(s(R.string.delete))
 
