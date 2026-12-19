@@ -16,10 +16,10 @@ internal fun afterSync(result: SyncResult, attempts: Int): Result = when (result
     else -> Result.success()
 }
 
-/** 送信後の突き合わせで、サーバーから読めなかったとき */
-internal fun afterReconcileError(permissionDenied: Boolean, offline: Boolean): Result = when {
+/** 送信後の突き合わせで、サーバーから読めなかったとき。オフラインの間は、つながるまで回数を限らずやり直す */
+internal fun afterReconcileError(permissionDenied: Boolean, offline: Boolean, attempts: Int): Result = when {
     permissionDenied -> Result.success() // 家族から外された
-    offline -> Result.retry()
+    offline || attempts < MAX_NOTIFY_RETRIES -> Result.retry()
     else -> Result.failure()
 }
 

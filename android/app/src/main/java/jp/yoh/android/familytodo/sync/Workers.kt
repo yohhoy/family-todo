@@ -78,7 +78,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } catch (e: CancellationException) {
             throw e // 次の操作で登録し直された
         } catch (e: Exception) {
-            return afterReconcileError(permissionDenied = e.isPermissionDenied, offline = e.isOffline)
+            return afterReconcileError(permissionDenied = e.isPermissionDenied, offline = e.isOffline, runAttemptCount)
         }
         Widgets.updateAll(applicationContext)
         if (lost) {

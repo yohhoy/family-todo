@@ -24,11 +24,17 @@ class RetryTest {
         for (r in results) assertEquals(r.toString(), Result.success(), afterSync(r, 0))
     }
 
+    /** サーバーの一時的なエラーなどは5回まで。すぐにやめると、次の操作まで通知も突き合わせも行われない */
     @Test
-    fun reconcilingIsRetriedOnlyWhenOffline() {
-        assertEquals(Result.retry(), afterReconcileError(permissionDenied = false, offline = true))
-        assertEquals(Result.success(), afterReconcileError(permissionDenied = true, offline = false))
-        assertEquals(Result.failure(), afterReconcileError(permissionDenied = false, offline = false))
+    fun failedReconcilingIsRetriedFiveTimes() {
+        for (attempts in 0..4) assertEquals(Result.retry(), afterReconcileError(permissionDenied = false, offline = false, attempts))
+        assertEquals(Result.failure(), afterReconcileError(permissionDenied = false, offline = false, attempts = 5))
+    }
+
+    @Test
+    fun reconcilingIsRetriedWhileOfflineButNotAfterLeavingTheFamily() {
+        assertEquals(Result.retry(), afterReconcileError(permissionDenied = false, offline = true, attempts = 100))
+        assertEquals(Result.success(), afterReconcileError(permissionDenied = true, offline = false, attempts = 0))
     }
 
     /** 通信の失敗（0）、認証の失敗、サーバーのエラーは5回までやり直す */
