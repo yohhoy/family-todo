@@ -52,7 +52,7 @@ class TodoWidgetContentTest {
 
     /** 状態とウィジェットの見出しの状態を与えて中身を組み立て、assertions で確かめる */
     private fun check(
-        state: LocalState?,
+        state: LocalState,
         appWidgetId: Int = 1,
         status: WidgetStatus = WidgetStatus(),
         assertions: GlanceAppWidgetUnitTest.() -> Unit,

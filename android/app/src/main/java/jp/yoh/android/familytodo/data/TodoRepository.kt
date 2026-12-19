@@ -286,6 +286,12 @@ class TodoRepository(
         Widgets.updateAll(context)
     }
 
+    /** すべてのウィジェットの背景の透過度（設計書5章） */
+    suspend fun setWidgetTransparency(percent: Int) {
+        store.update { it.copy(settings = it.settings.copy(widgetTransparency = normalizeWidgetTransparency(percent))) }
+        Widgets.updateAll(context)
+    }
+
     suspend fun removeWidgets(appWidgetIds: IntArray) {
         store.update { it.copy(settings = it.settings.copy(widgetTargets = it.settings.widgetTargets - appWidgetIds.toSet())) }
     }

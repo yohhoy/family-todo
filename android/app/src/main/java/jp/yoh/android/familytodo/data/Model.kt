@@ -10,6 +10,14 @@ object Limits {
     const val NICKNAME = 20
     const val MAX_GRACE_SECONDS = 10
     const val DEFAULT_GRACE_SECONDS = 5
+    const val MAX_WIDGET_TRANSPARENCY = 80
+    const val WIDGET_TRANSPARENCY_STEP = 10
+}
+
+/** ウィジェットの背景の透過度（%）を、選べる値（0〜80 の 10 刻み）のうち最も近いものにする（設計書5章） */
+fun normalizeWidgetTransparency(percent: Int): Int {
+    val inRange = percent.coerceIn(0, Limits.MAX_WIDGET_TRANSPARENCY)
+    return (inRange + Limits.WIDGET_TRANSPARENCY_STEP / 2) / Limits.WIDGET_TRANSPARENCY_STEP * Limits.WIDGET_TRANSPARENCY_STEP
 }
 
 /** 上限を超える入力は受け付けない（設計書3章）。上限をまたぐ絵文字は、半分に切ると壊れた文字になるので丸ごと落とす */
@@ -93,7 +101,13 @@ data class DeviceSettings(
     val lastCategoryId: String? = null,
     /** ウィジェットごとの表示対象。キーは appWidgetId */
     val widgetTargets: Map<Int, ViewTarget> = emptyMap(),
-)
+    /** ウィジェットの背景の透過度（%）。0 は透かさない。すべてのウィジェットで共通（設計書5章） */
+    val widgetTransparency: Int = 0,
+) {
+    /** ウィジェットの背景の不透明度（1 は透かさない） */
+    val widgetBackgroundAlpha: Float
+        get() = (100 - normalizeWidgetTransparency(widgetTransparency)) / 100f
+}
 
 /**
  * 端末内に保存する状態のすべて（DataStore に JSON で保存）。

@@ -36,6 +36,7 @@ import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -101,8 +102,10 @@ class TodoWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val store = context.graph.store
+        // 先に読んでおき、設定した透過度と違う背景が一瞬出ないようにする
+        val initial = store.current()
         provideContent {
-            val state by store.state.collectAsState(initial = null)
+            val state by store.state.collectAsState(initial)
             val status by WidgetStatus.flow.collectAsState()
             GlanceTheme { WidgetContent(context, appWidgetId, state, status, LocalDate.now(), System.currentTimeMillis()) }
         }
@@ -119,22 +122,25 @@ class TodoWidget : GlanceAppWidget() {
 
 /**
  * ウィジェットの中身。状態と時刻を受け取って描くだけにし、テスト（TodoWidgetContentTest）から直接呼べるようにする。
- * state が null なら読み込み前
  */
 @Composable
 internal fun WidgetContent(
     context: Context,
     appWidgetId: Int,
-    state: LocalState?,
+    state: LocalState,
     status: WidgetStatus,
     today: LocalDate,
     now: Long,
 ) {
-    val root = GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(16.dp).padding(8.dp)
-    if (state == null) {
-        Box(root) {}
-        return
-    }
+    // 背景だけを透かす。色は計算せずに渡し、ダークモードや壁紙の切り替えに端末側で追従させる（設計書15章）
+    val root = GlanceModifier.fillMaxSize()
+        .background(
+            ImageProvider(R.drawable.widget_background),
+            alpha = state.settings.widgetBackgroundAlpha,
+            contentScale = ContentScale.FillBounds,
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.widgetBackground),
+        )
+        .cornerRadius(16.dp).padding(8.dp)
     if (state.uid == null || state.familyId == null) {
         Box(root.clickable(actionStartActivity<MainActivity>()), contentAlignment = Alignment.Center) {
             Text(context.getString(R.string.widget_sign_in), style = TextStyle(color = GlanceTheme.colors.onSurface))

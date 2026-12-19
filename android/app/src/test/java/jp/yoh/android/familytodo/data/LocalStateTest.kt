@@ -79,6 +79,27 @@ class LocalStateTest {
         for (id in listOf(4, 5, 99)) assertEquals(ViewTarget.All, tab(id))
     }
 
+    // ----- ウィジェットの背景の透過度（設計書5章） -----
+
+    @Test
+    fun widgetTransparencySnapsToTheChoices() {
+        for (percent in 0..80 step 10) assertEquals(percent, normalizeWidgetTransparency(percent))
+        assertEquals(40, normalizeWidgetTransparency(44))
+        assertEquals(50, normalizeWidgetTransparency(45))
+        assertEquals(0, normalizeWidgetTransparency(-10))
+        assertEquals(80, normalizeWidgetTransparency(100))
+        assertEquals(80, normalizeWidgetTransparency(Int.MAX_VALUE))
+    }
+
+    @Test
+    fun widgetIsOpaqueUntilTransparencyIsChosen() {
+        fun alpha(percent: Int) = DeviceSettings(widgetTransparency = percent).widgetBackgroundAlpha
+        assertEquals(1f, DeviceSettings().widgetBackgroundAlpha, 0f)
+        assertEquals(0.7f, alpha(30), 0.001f)
+        // 保存された値が範囲を外れていても、背景を消さない
+        assertEquals(0.2f, alpha(100), 0.001f)
+    }
+
     // ----- 退出したメンバー（設計書2章・13章） -----
 
     @Test

@@ -46,6 +46,7 @@ class LocalStoreTest {
                 graceSeconds = 3,
                 lastCategoryId = "c1",
                 widgetTargets = mapOf(1 to ViewTarget.All, 2 to ViewTarget.Mine, 3 to ViewTarget.OfCategory("c1")),
+                widgetTransparency = 40,
             ),
         )
         assertEquals(state, read(write(state)))
