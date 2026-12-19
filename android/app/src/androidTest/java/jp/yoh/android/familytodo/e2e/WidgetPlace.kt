@@ -4,9 +4,12 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.util.SizeF
+import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.ColorInt
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -50,13 +53,25 @@ class WidgetPlace(
         val context = app.context
         removeAll()
         app.device.executeShellCommand("appwidget grantbind --package ${context.packageName} --user 0")
-        val h = AppWidgetHost(context, 1).also { host = it }
-        val id = h.allocateAppWidgetId()
+        host = AppWidgetHost(context, 1)
+        val id = addHidden(target)
+        show(id, widthDp, heightDp, background)
+        return id
+    }
+
+    /** 画面に出さずに、もう1つ置く（place のあとで使う）。appWidgetId を返す */
+    fun addHidden(target: ViewTarget): Int {
+        val id = host!!.allocateAppWidgetId()
         assertTrue("ウィジェットを置けない", manager.bindAppWidgetIdIfAllowed(id, provider))
-        runBlocking { context.graph.repo.setWidgetTarget(id, target) }
+        runBlocking { app.context.graph.repo.setWidgetTarget(id, target) }
+        return id
+    }
+
+    /** 置いてあるウィジェットを、MainActivity の画面に出す */
+    fun show(id: Int, widthDp: Float = 320f, heightDp: Float = 400f, @ColorInt background: Int = Color.TRANSPARENT) {
         compose.activityRule.scenario.onActivity { activity ->
-            h.startListening()
-            view = h.createView(activity, id, manager.getAppWidgetInfo(id))
+            host!!.startListening()
+            view = host!!.createView(activity, id, manager.getAppWidgetInfo(id))
             activity.setContentView(
                 FrameLayout(activity).apply {
                     fitsSystemWindows = true
@@ -67,13 +82,33 @@ class WidgetPlace(
         }
         resize(widthDp, heightDp)
         find(By.desc(app.s(R.string.refresh)))
-        return id
     }
 
     fun resize(widthDp: Float, heightDp: Float) {
         compose.activityRule.scenario.onActivity {
             view.layoutParams = FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt())
             view.updateAppWidgetSize(Bundle(), listOf(SizeF(widthDp, heightDp)))
+        }
+    }
+
+    /** 後ろの色（壁紙の代わり）を変える */
+    fun setBackground(@ColorInt color: Int) = compose.activityRule.scenario.onActivity { (view.parent as View).setBackgroundColor(color) }
+
+    /**
+     * 配色の切り替えのあとのホームアプリと同じく、届いている内容から表示だけを作り直す。
+     * アプリの側は描き直さないので、端末側だけで色が変わるかを確かめられる
+     */
+    fun recreateView(night: Boolean) {
+        val id = view.appWidgetId
+        compose.activityRule.scenario.onActivity { activity ->
+            val config = Configuration(activity.resources.configuration)
+            config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            val parent = view.parent as ViewGroup
+            val params = view.layoutParams
+            parent.removeView(view)
+            view = host!!.createView(activity.createConfigurationContext(config), id, manager.getAppWidgetInfo(id))
+            parent.addView(view, params)
         }
     }
 

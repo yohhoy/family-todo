@@ -1,6 +1,5 @@
 package jp.yoh.android.familytodo.e2e
 
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -10,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.time.Duration
@@ -18,6 +16,7 @@ import java.time.Instant
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.ui.AppViewModel
 import kotlinx.coroutines.runBlocking
@@ -86,8 +85,7 @@ class HistorySettingsOfflineE2ETest {
                 (Backend.get("families/$familyId")?.get("memberNames") as Map<String, Any?>?)?.takeIf { it[uid] == "おかあさん" }
             }
 
-            compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
-                .performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+            setSlider(s(R.string.grace_seconds, Limits.MAX_GRACE_SECONDS), 0f)
             compose.waitUntil(5_000) { exists(hasText(s(R.string.grace_seconds, 0))) }
             compose.waitUntil(5_000) { runBlocking { context.graph.store.current().settings.graceSeconds } == 0 }
 

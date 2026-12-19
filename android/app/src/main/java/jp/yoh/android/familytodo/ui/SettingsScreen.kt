@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,7 @@ private val CategorySaver = Saver<Category?, String>(
 )
 
 /**
- * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、招待コード）。
+ * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、ウィジェットの透過度、招待コード）。
  */
 @Composable
 fun SettingsScreen(vm: AppViewModel, state: LocalState, busy: Boolean, invite: Invite?, snackbar: SnackbarHostState, onBack: () -> Unit) {
@@ -155,13 +156,6 @@ fun SettingsScreen(vm: AppViewModel, state: LocalState, busy: Boolean, invite: I
 private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean, invite: Invite?, context: Context) {
     val myName = state.uid?.let { state.memberNames[it] }.orEmpty()
     var nickname by rememberSaveable(myName) { mutableStateOf(myName) }
-    val grace = remember(state.settings.graceSeconds) {
-        SliderState(
-            value = state.settings.graceSeconds.toFloat(),
-            steps = Limits.MAX_GRACE_SECONDS - 1,
-            trackRange = 0f..Limits.MAX_GRACE_SECONDS.toFloat(),
-        )
-    }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NicknameField(nickname, stringResource(R.string.nickname), Modifier.weight(1f)) { nickname = it }
@@ -169,15 +163,15 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
                 Text(stringResource(R.string.save))
             }
         }
-        val graceLabel = stringResource(R.string.grace_seconds, grace.value.roundToInt())
-        Text(graceLabel)
-        Slider(
-            state = grace,
-            onValueChange = { grace.value = it },
-            onValueChangeFinished = { vm.setGraceSeconds(grace.value.roundToInt()) },
-            modifier = Modifier.semantics { contentDescription = graceLabel },
+        SettingSlider(
+            R.string.grace_seconds, R.string.grace_lead,
+            saved = state.settings.graceSeconds, max = Limits.MAX_GRACE_SECONDS, step = 1, onChange = vm::setGraceSeconds,
         )
-        Text(stringResource(R.string.grace_lead), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingSlider(
+            R.string.widget_transparency, R.string.widget_transparency_lead,
+            saved = state.settings.widgetTransparency, max = Limits.MAX_WIDGET_TRANSPARENCY, step = Limits.WIDGET_TRANSPARENCY_STEP,
+            onChange = vm::setWidgetTransparency,
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = vm::issueInvite, enabled = !busy) { Text(stringResource(R.string.invite)) }
         invite?.let { inv ->
@@ -195,6 +189,21 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
         }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** 0 から max までを step 刻みで選ぶスライダー。label には値が入る。指を離したときに onChange を呼ぶ */
+@Composable
+private fun SettingSlider(@StringRes label: Int, @StringRes lead: Int, saved: Int, max: Int, step: Int, onChange: (Int) -> Unit) {
+    val slider = remember(saved) { SliderState(value = saved.toFloat(), steps = max / step - 1, trackRange = 0f..max.toFloat()) }
+    val text = stringResource(label, slider.value.roundToInt())
+    Text(text)
+    Slider(
+        state = slider,
+        onValueChange = { slider.value = it },
+        onValueChangeFinished = { onChange(slider.value.roundToInt()) },
+        modifier = Modifier.semantics { contentDescription = text },
+    )
+    Text(stringResource(lead), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** ニックネームの入力欄（家族の作成・参加と、詳細設定） */

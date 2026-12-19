@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,6 +23,8 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -192,6 +195,13 @@ class AppDriver(private val compose: ComposeTestRule) {
     fun openSettings() {
         openMenuItem(R.string.settings)
         compose.waitUntil(5_000) { exists(hasText(s(R.string.category_add))) }
+    }
+
+    /** 詳細設定のスライダーを動かして離す。label は、いまの値の入った見出し */
+    fun setSlider(label: String, value: Float) {
+        compose.onNode(hasContentDescription(label) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
     }
 
     /** 編集シートを戻るで閉じる（キーボードが出ていれば、1回目はキーボードが閉じる） */

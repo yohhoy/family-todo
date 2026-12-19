@@ -86,6 +86,8 @@
     <string name="save">保存</string>
     <string name="grace_seconds">完了・重要の猶予期間: %1$d秒</string>
     <string name="grace_lead">押した直後はこの秒数だけその場に残し、もう一度押せば元に戻せます。</string>
+    <string name="widget_transparency">ウィジェットの背景の透過度: %1$d%%</string>
+    <string name="widget_transparency_lead">すべてのウィジェットに使います。壁紙によっては文字が読みにくくなります。</string>
     <string name="invite">招待コードを発行</string>
     <string name="invite_code">招待コード: %1$s</string>
     <string name="invite_expires">%1$s まで有効。1回だけ使えます。</string>
