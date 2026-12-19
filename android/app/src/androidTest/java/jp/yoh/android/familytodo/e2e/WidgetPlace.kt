@@ -1,0 +1,94 @@
+package jp.yoh.android.familytodo.e2e
+
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.graphics.Color
+import android.os.Bundle
+import android.util.SizeF
+import android.widget.FrameLayout
+import androidx.annotation.ColorInt
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import jp.yoh.android.familytodo.MainActivity
+import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.graph
+import jp.yoh.android.familytodo.widget.TodoWidgetReceiver
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+
+/**
+ * E2E とスクリーンショットで共有する、ウィジェットの置き場。テスト自身がホームアプリの代わり（AppWidgetHost）になり、
+ * OS を通して描かれた本物のウィジェットを MainActivity の画面に出す。
+ */
+class WidgetPlace(
+    private val compose: AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>,
+    private val app: AppDriver,
+) {
+    private val manager get() = AppWidgetManager.getInstance(app.context)
+    private val provider get() = ComponentName(app.context, TodoWidgetReceiver::class.java)
+    private val density get() = app.context.resources.displayMetrics.density
+    private var host: AppWidgetHost? = null
+    lateinit var view: AppWidgetHostView
+        private set
+
+    /** 登録内容にある最小の大きさ（dp） */
+    val minSize: SizeF
+        get() {
+            val info = manager.getInstalledProvidersForPackage(app.context.packageName, null).first { it.provider == provider }
+            return SizeF(info.minResizeWidth / density, info.minResizeHeight / density)
+        }
+
+    /** MainActivity の画面をウィジェット1つに置き換える。前に置いたものは外す。appWidgetId を返す */
+    fun place(target: ViewTarget, widthDp: Float = 320f, heightDp: Float = 400f, @ColorInt background: Int = Color.TRANSPARENT): Int {
+        val context = app.context
+        removeAll()
+        app.device.executeShellCommand("appwidget grantbind --package ${context.packageName} --user 0")
+        val h = AppWidgetHost(context, 1).also { host = it }
+        val id = h.allocateAppWidgetId()
+        assertTrue("ウィジェットを置けない", manager.bindAppWidgetIdIfAllowed(id, provider))
+        runBlocking { context.graph.repo.setWidgetTarget(id, target) }
+        compose.activityRule.scenario.onActivity { activity ->
+            h.startListening()
+            view = h.createView(activity, id, manager.getAppWidgetInfo(id))
+            activity.setContentView(
+                FrameLayout(activity).apply {
+                    fitsSystemWindows = true
+                    setBackgroundColor(background)
+                    addView(view)
+                },
+            )
+        }
+        resize(widthDp, heightDp)
+        find(By.desc(app.s(R.string.refresh)))
+        return id
+    }
+
+    fun resize(widthDp: Float, heightDp: Float) {
+        compose.activityRule.scenario.onActivity {
+            view.layoutParams = FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt())
+            view.updateAppWidgetSize(Bundle(), listOf(SizeF(widthDp, heightDp)))
+        }
+    }
+
+    /** ホーム画面から外したことにする */
+    fun remove(appWidgetId: Int) = host!!.deleteAppWidgetId(appWidgetId)
+
+    fun removeAll() {
+        host?.deleteHost()
+        host = null
+    }
+
+    fun find(selector: BySelector): UiObject2 =
+        app.device.wait(Until.findObject(selector), WAIT_MS) ?: throw AssertionError("見つからない: $selector")
+
+    companion object {
+        const val WAIT_MS = 15_000L
+    }
+}

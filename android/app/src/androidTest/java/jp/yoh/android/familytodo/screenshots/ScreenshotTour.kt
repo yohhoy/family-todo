@@ -1,6 +1,8 @@
 package jp.yoh.android.familytodo.screenshots
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -9,13 +11,17 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.services.storage.TestStorage
+import androidx.test.uiautomator.By
 import java.time.LocalDate
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.e2e.AppDriver
 import jp.yoh.android.familytodo.e2e.Backend
+import jp.yoh.android.familytodo.e2e.WidgetPlace
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -33,6 +39,7 @@ class ScreenshotTour {
     val compose = createAndroidComposeRule<MainActivity>()
 
     private val app = AppDriver(compose)
+    private val widgets = WidgetPlace(compose, app)
     private val storage = TestStorage()
 
     @Before
@@ -40,6 +47,13 @@ class ScreenshotTour {
         val requested = InstrumentationRegistry.getArguments().getString("screenshots") == "true"
         assumeTrue("scripts/screenshots.sh から動かす", BuildConfig.USE_FIREBASE_EMULATORS && requested)
         Backend.reset()
+        app.device.executeShellCommand("cmd uimode night no")
+    }
+
+    @After
+    fun tearDown() {
+        if (!BuildConfig.USE_FIREBASE_EMULATORS) return
+        widgets.removeAll()
         app.device.executeShellCommand("cmd uimode night no")
     }
 
@@ -109,6 +123,51 @@ class ScreenshotTour {
         }
     }
 
+    /** ウィジェット。ホームアプリの代わりに、テストの中の置き場（WidgetPlace）に出して撮る。背景は壁紙の代わりの単色 */
+    @Test
+    fun widget() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            seedFamily(familyId)
+            refresh(untilShown = MILK)
+
+            val min = widgets.minSize
+            widgets.place(ViewTarget.All, min.width, min.height, background = WALLPAPER)
+            widgets.find(By.text(SHOES))
+            shotWidget("16_widget_min")
+
+            widgets.resize(WIDE_DP, TALL_DP)
+            widgets.find(By.text(BATTERY))
+            shotWidget("17_widget_all_rows")
+
+            // 置くときに出る選択と同じ画面を、見出しのタップで開く
+            widgets.find(By.text(s(R.string.target_all))).click()
+            compose.waitUntil(15_000) { runCatching { exists(hasText(s(R.string.widget_choose_target))) }.getOrDefault(false) }
+            shotWidget("18_widget_choose_target")
+            compose.onNodeWithText(s(R.string.cancel)).performClick()
+
+            // 配色を変えると Activity が作り直されるので、置き直す
+            device.executeShellCommand("cmd uimode night yes")
+            compose.waitUntil(10_000) {
+                var night = false
+                compose.activityRule.scenario.onActivity {
+                    night = it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+                }
+                night
+            }
+            widgets.place(ViewTarget.All, WIDE_DP, TALL_DP, background = WALLPAPER)
+            widgets.find(By.text(BATTERY))
+            shotWidget("19_widget_dark")
+        }
+    }
+
+    /** ウィジェットは Compose の外で描かれるので、描き終わるまで少し待ってから撮る */
+    private fun shotWidget(name: String) {
+        app.device.waitForIdle()
+        Thread.sleep(1_000)
+        shot(name)
+    }
+
     /**
      * パパが参加し、いろいろな状態の TODO を登録する。
      * 期限切れ・今日・先の期限、重要、担当者あり、完了済みを含める
@@ -154,6 +213,9 @@ class ScreenshotTour {
     }
 
     private companion object {
+        val WALLPAPER = Color.rgb(0x7A, 0x93, 0x8C)
+        const val WIDE_DP = 360f
+        const val TALL_DP = 560f
         const val SHOP = "買い物"
         const val SCHOOL = "学校"
         const val MILK = "牛乳を買う"

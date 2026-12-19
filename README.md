@@ -2,6 +2,8 @@
 
 家族専用の共有TODOアプリ（Android専用、ホーム画面ウィジェットが主役）。サーバー側は Firebase（Spark）と Cloudflare Workers（無料）だけで動かす。
 
+![左は TODO の一覧を表示したウィジェット、右は TODO の編集シート](docs/images/screenshots.png)
+
 | フォルダ | 中身 |
 | --- | --- |
 | `android/` | Android アプリ本体とウィジェット。Android Studio ではこのフォルダを開く |

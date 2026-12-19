@@ -6,7 +6,7 @@
 #   scripts/screenshots.sh <出力先>
 #   scripts/screenshots.sh --wait [出力先]  # 別のテストがエミュレータを使っていたら、空くまで待つ
 #
-# ホーム画面のウィジェットは、配置を自動化できないので撮らない（docs/test-plan.md の手動チェックリスト）。
+# ウィジェットは、テストの中の置き場に出して撮る。ランチャーでの配置と見え方は手動で確かめる（docs/test-plan.md の手動チェックリスト）。
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 

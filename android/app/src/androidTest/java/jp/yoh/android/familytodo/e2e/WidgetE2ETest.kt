@@ -1,17 +1,11 @@
 package jp.yoh.android.familytodo.e2e
 
 import android.app.Activity
-import android.appwidget.AppWidgetHost
-import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Rect
-import android.os.Bundle
-import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.ui.test.SemanticsMatcher
@@ -47,7 +41,6 @@ import jp.yoh.android.familytodo.isOnline
 import jp.yoh.android.familytodo.sync.WidgetRedrawWorker
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.isRed
-import jp.yoh.android.familytodo.widget.TodoWidgetReceiver
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -61,8 +54,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * ウィジェットの操作の E2E（設計書5章）。テスト自身がウィジェットの置き場（AppWidgetHost）になり、
- * OS を通して描かれた本物のウィジェットを押す。ランチャーでの配置と見え方は手動チェックリスト。
+ * ウィジェットの操作の E2E（設計書5章）。OS を通して描かれた本物のウィジェットを、
+ * テストの中の置き場（WidgetPlace）に出して押す。ランチャーでの配置と見え方は手動チェックリスト。
  * 実行方法は FamilyTodoE2ETest と同じ
  */
 @RunWith(AndroidJUnit4::class)
@@ -71,8 +64,7 @@ class WidgetE2ETest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     private val app = AppDriver(compose)
-    private val manager get() = AppWidgetManager.getInstance(app.context)
-    private var host: AppWidgetHost? = null
+    private val widgets = WidgetPlace(compose, app)
 
     @Before
     fun setUp() {
@@ -85,7 +77,7 @@ class WidgetE2ETest {
         if (!BuildConfig.USE_FIREBASE_EMULATORS) return
         app.goOnline()
         app.setFontScale(1f)
-        host?.deleteHost()
+        widgets.removeAll()
     }
 
     /** チェックと星、行のタップ、更新ボタン。編集シートは閉じずにホームへ戻っても保存する（設計書3章・5章） */
@@ -281,9 +273,8 @@ class WidgetE2ETest {
             val categoryId = Backend.list("families/$familyId/categories").keys.single()
             val titles = (1..10).map { "Task #$it." }
             titles.forEachIndexed { i, t -> Backend.addTodoAs(appUser(), familyId, categoryId, "t$i", t, order = i.toDouble()) }
-            val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == provider }
             val density = context.resources.displayMetrics.density
-            place(ViewTarget.All, widthDp = info.minResizeWidth / density, heightDp = info.minResizeHeight / density)
+            place(ViewTarget.All, widthDp = widgets.minSize.width, heightDp = widgets.minSize.height)
             tapRefreshUntil(By.text(titles.first()))
 
             for (header in listOf(By.text(s(R.string.target_all)), By.desc(s(R.string.refresh)), By.desc(s(R.string.add)))) {
@@ -308,8 +299,7 @@ class WidgetE2ETest {
             val due = LocalDate.now().toString()
             Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "牛乳を買う", dueDate = due, assigneeUid = uid())
             refresh(untilShown = "牛乳を買う")
-            val info = manager.getInstalledProvidersForPackage(context.packageName, null).first { it.provider == provider }
-            place(ViewTarget.All, widthDp = info.minResizeWidth / context.resources.displayMetrics.density)
+            place(ViewTarget.All, widthDp = widgets.minSize.width)
             find(By.desc(s(R.string.important_off)))
             assertEquals("欠けているもの", emptyList<String>(), cutViews(titles = emptySet()))
         }
@@ -391,7 +381,7 @@ class WidgetE2ETest {
         with(app) {
             signInAndCreateFamily()
             val id = place(ViewTarget.Mine)
-            host!!.deleteAppWidgetId(id)
+            widgets.remove(id)
             Backend.await(what = "設定の削除") {
                 true.takeIf { runBlocking { id !in context.graph.store.current().settings.widgetTargets } }
             }
@@ -400,37 +390,13 @@ class WidgetE2ETest {
 
     // ----- ウィジェットの置き場 -----
 
-    private val provider get() = ComponentName(app.context, TodoWidgetReceiver::class.java)
-    private lateinit var widget: AppWidgetHostView
+    private val widget get() = widgets.view
 
-    /** MainActivity の画面をウィジェット1つに置き換える。appWidgetId を返す */
-    private fun place(target: ViewTarget, widthDp: Float = 320f, heightDp: Float = 400f): Int {
-        val context = app.context
-        app.device.executeShellCommand("appwidget grantbind --package ${context.packageName} --user 0")
-        val h = AppWidgetHost(context, 1).also { host = it }
-        val id = h.allocateAppWidgetId()
-        assertTrue("ウィジェットを置けない", manager.bindAppWidgetIdIfAllowed(id, provider))
-        runBlocking { context.graph.repo.setWidgetTarget(id, target) }
-        compose.activityRule.scenario.onActivity { activity ->
-            h.startListening()
-            widget = h.createView(activity, id, manager.getAppWidgetInfo(id))
-            activity.setContentView(FrameLayout(activity).apply { fitsSystemWindows = true; addView(widget) })
-        }
-        resize(widthDp, heightDp)
-        find(By.desc(app.s(R.string.refresh)))
-        return id
-    }
+    private fun place(target: ViewTarget, widthDp: Float = 320f, heightDp: Float = 400f): Int = widgets.place(target, widthDp, heightDp)
 
-    private fun resize(widthDp: Float, heightDp: Float) {
-        val density = app.context.resources.displayMetrics.density
-        compose.activityRule.scenario.onActivity {
-            widget.layoutParams = FrameLayout.LayoutParams((widthDp * density).toInt(), (heightDp * density).toInt())
-            widget.updateAppWidgetSize(Bundle(), listOf(SizeF(widthDp, heightDp)))
-        }
-    }
+    private fun resize(widthDp: Float, heightDp: Float) = widgets.resize(widthDp, heightDp)
 
-    private fun find(selector: BySelector): UiObject2 =
-        app.device.wait(Until.findObject(selector), WAIT_MS) ?: throw AssertionError("見つからない: $selector")
+    private fun find(selector: BySelector): UiObject2 = widgets.find(selector)
 
     /**
      * ウィジェットから開いたシートやダイアログ（Compose）が出るまで待つ。
@@ -475,6 +441,6 @@ class WidgetE2ETest {
         Backend.list("families/$familyId/todos").values.firstOrNull { it["title"] == title }
 
     private companion object {
-        const val WAIT_MS = 15_000L
+        const val WAIT_MS = WidgetPlace.WAIT_MS
     }
 }
