@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.ui
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -24,8 +25,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -37,11 +40,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +63,7 @@ import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.data.initialAssigneeUid
 import jp.yoh.android.familytodo.data.initialCategoryId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -93,6 +100,9 @@ fun TodoListScreen(
     val collator = remember { Ordering.titleComparator() }
     val targets = state.viewTargets
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val reorderNeedsManual = stringResource(R.string.reorder_needs_manual)
+    val switchToManual = stringResource(R.string.switch_to_manual)
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     val fromWidget = vm.openedFromWidget
     LaunchedEffect(fromWidget) {
@@ -147,6 +157,17 @@ fun TodoListScreen(
                 onToggleImportant = vm::toggleImportant,
                 onOpen = { editingId = it },
                 onMoved = vm::move,
+                onDragRefused = {
+                    scope.launch {
+                        snackbar.currentSnackbarData?.dismiss() // 続けて長押ししても、たまらないように
+                        val result = snackbar.showSnackbar(
+                            reorderNeedsManual,
+                            actionLabel = switchToManual,
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) vm.setSortMode(SortMode.MANUAL)
+                    }
+                },
             )
         }
     }
@@ -178,6 +199,7 @@ fun TodoListScreen(
 
 /**
  * 一覧本体。手動順のときだけ長押しドラッグで並べ替えられ、同じグループ（期限切れ・重要・その他）の中だけで動く。
+ * 手動順でなければ、未完了の行の長押しで [onDragRefused] を呼ぶ（設計書4章）。
  */
 @Composable
 private fun TodoList(
@@ -190,10 +212,26 @@ private fun TodoList(
     onToggleImportant: (String) -> Unit,
     onOpen: (String) -> Unit,
     onMoved: (id: String, prevId: String?, nextId: String?) -> Unit,
+    onDragRefused: () -> Unit,
 ) {
     // ドラッグ中は手元の並びを動かし、離したときに order を保存する
     var dragging by remember { mutableStateOf<List<TodoRow>?>(null) }
     val shown = dragging ?: rows
+    // 離したあと、保存した順番が rows に届くまでは手元の並びを出し続ける（すぐ捨てると、一瞬だけ元の並びに戻って見える）。
+    // 値は離したときの rows。保存に失敗して届かないときは、時間で打ち切る
+    var droppedOn by remember { mutableStateOf<List<TodoRow>?>(null) }
+    LaunchedEffect(rows, droppedOn) {
+        if (droppedOn == null) return@LaunchedEffect
+        if (rows == droppedOn) delay(DROP_TIMEOUT_MS)
+        dragging = null
+        droppedOn = null
+    }
+    // longPressDraggableHandle は、渡した処理が変わっても前のものを使い続けることがある（同じ行を続けて動かしたときなど）。
+    // 古い並びをもとに動かさないよう、処理の中ではいまの値を読む
+    val currentRows by rememberUpdatedState(rows)
+    val currentOnMoved by rememberUpdatedState(onMoved)
+    // 持ち上げている行のグループ。ほかのグループの行は、動かせる先でないので薄くする
+    var draggedGroup by remember { mutableStateOf<TodoGroup?>(null) }
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         val cur = dragging ?: return@rememberReorderableLazyListState
@@ -213,7 +251,18 @@ private fun TodoList(
         items(shown, key = { it.todo.id }) { row ->
             val canDrag = dragEnabled && row.group != TodoGroup.DONE
             ReorderableItem(reorderState, key = row.todo.id, enabled = canDrag) { isDragging ->
-                Surface(tonalElevation = if (isDragging) 4.dp else 0.dp) {
+                val lift by animateFloatAsState(if (isDragging) 1f else 0f, label = "lift")
+                val alpha by animateFloatAsState(if (draggedGroup.let { it == null || it == row.group }) 1f else DIMMED_ALPHA, label = "alpha")
+                Surface(
+                    tonalElevation = LIFTED_ELEVATION * lift,
+                    shadowElevation = LIFTED_ELEVATION * lift,
+                    modifier = Modifier.graphicsLayer {
+                        val scale = 1f + (LIFTED_SCALE - 1f) * lift
+                        scaleX = scale
+                        scaleY = scale
+                        this.alpha = alpha
+                    },
+                ) {
                     TodoRowView(
                         todo = row.todo,
                         state = state,
@@ -224,22 +273,31 @@ private fun TodoList(
                         onClick = { onOpen(row.todo.id) },
                         modifier = Modifier.longPressDraggableHandle(
                             enabled = canDrag,
-                            onDragStarted = { dragging = rows },
+                            onDragStarted = {
+                                val start = dragging ?: currentRows
+                                droppedOn = null
+                                dragging = start
+                                draggedGroup = start.firstOrNull { it.todo.id == row.todo.id }?.group
+                            },
                             onDragStopped = {
                                 val list = dragging
-                                dragging = null
+                                draggedGroup = null
                                 if (list != null) {
                                     val i = list.indexOfFirst { it.todo.id == row.todo.id }
-                                    val before = rows.indexOfFirst { it.todo.id == row.todo.id }
+                                    val before = currentRows.indexOfFirst { it.todo.id == row.todo.id }
                                     if (i >= 0 && i != before) {
                                         val group = list[i].group
                                         val prev = list.getOrNull(i - 1)?.takeIf { it.group == group }?.todo?.id
                                         val next = list.getOrNull(i + 1)?.takeIf { it.group == group }?.todo?.id
-                                        onMoved(row.todo.id, prev, next)
+                                        droppedOn = currentRows
+                                        currentOnMoved(row.todo.id, prev, next)
+                                    } else {
+                                        dragging = null
                                     }
                                 }
                             },
                         ),
+                        onLongClick = onDragRefused.takeIf { !dragEnabled && row.group != TodoGroup.DONE },
                     )
                 }
             }
@@ -247,6 +305,14 @@ private fun TodoList(
         }
     }
 }
+
+/** 持ち上げた行の見え方と、動かせる先でない行の濃さ */
+private val LIFTED_ELEVATION = 8.dp
+private const val LIFTED_SCALE = 1.03f
+private const val DIMMED_ALPHA = 0.3f
+
+/** 離したあと、保存した順番が届くのを待つ上限 */
+private const val DROP_TIMEOUT_MS = 1_000L
 
 @Composable
 private fun SortMenu(mode: SortMode, onSelect: (SortMode) -> Unit) {

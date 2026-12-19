@@ -36,6 +36,8 @@
     <string name="sort_manual">手動順</string>
     <string name="sort_title_asc">タイトル昇順</string>
     <string name="sort_title_desc">タイトル降順</string>
+    <string name="reorder_needs_manual">並べ替えは手動順のときだけできます</string>
+    <string name="switch_to_manual">手動順にする</string>
     <string name="more">その他</string>
     <string name="history">完了済</string>
     <string name="settings">設定</string>

@@ -161,7 +161,21 @@ class FamilyDevicesE2ETest {
             val before = Backend.list("families/$familyId/todos").mapValues { order(it.value) }
             dragRow("Cherry", rows = -2f)
             awaitOrder("Star", "Apple", "Banana", "Cherry")
+            // 動かせない理由を出し、そこから手動順に戻せる
+            compose.waitUntil(5_000) { exists(hasText(s(R.string.reorder_needs_manual))) }
+            compose.onNodeWithText(s(R.string.switch_to_manual)).performClick()
+            awaitOrder("Star", "Cherry", "Banana", "Math", "Apple")
             assertEquals("手動順でなければ動かせない", before, Backend.list("families/$familyId/todos").mapValues { order(it.value) })
+
+            // 同じ行を続けて動かしても、前の並べ替えのあとの並びをもとに動く
+            dragRow("Apple", rows = -1f)
+            awaitOrder("Star", "Cherry", "Banana", "Apple", "Math")
+            dragRow("Apple", rows = 1f)
+            awaitOrder("Star", "Cherry", "Banana", "Math", "Apple")
+            Backend.await(what = "続けて動かした順番の保存") {
+                val orders = Backend.list("families/$familyId/todos").mapValues { order(it.value) }
+                orders.takeIf { it.getValue("banana") < it.getValue("math") && it.getValue("math") < it.getValue("apple") }
+            }
         }
     }
 
