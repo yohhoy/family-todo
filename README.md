@@ -51,3 +51,10 @@ cd android
 (cd worker && npm run deploy)      # Worker を公開
 (cd firebase && npm run deploy)    # ルールとインデックスを反映
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)。ただし、次のものは Apache License 2.0 に従う。
+
+- `android/app/src/main/res/drawable/` のアイコンのうち、Google の Material Icons によるもの（`ic_launcher_foreground.xml` 以外）
+- Gradle Wrapper（`android/gradlew`、`android/gradlew.bat`、`android/gradle/wrapper/gradle-wrapper.jar`）
