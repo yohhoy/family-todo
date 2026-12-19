@@ -7,14 +7,12 @@
 | `android/` | Android アプリ本体とウィジェット。Android Studio ではこのフォルダを開く |
 | `worker/` | Cloudflare Worker `family-todo-workers`（`package.json` と `wrangler.jsonc`） |
 | `firebase/` | Firestore のセキュリティルールとインデックス（Firebase CLI で反映） |
-| `docs/` | 設計書と手順書、開発の手順（`development.md`）、テスト計画（`test-plan.md`） |
+| `docs/` | 下の資料 |
 
-設計と手順は、このリポジトリの Markdown を原本とする。
-
-- [設計書](docs/design.md)
-- [サーバー側セットアップ手順書](docs/server-setup.md)
-
-必要な環境（JDK、Android SDK）、テストの実行、E2E、ローカルでの動作確認は [`docs/development.md`](docs/development.md) にまとめてある。
+- [設計書](docs/design.md): 仕様と内部設計
+- [サーバー側セットアップ手順書](docs/server-setup.md): Firebase と Cloudflare Workers の用意、運用
+- [開発の手順](docs/development.md): 必要な環境、テストの実行、E2E、ローカルでの動作確認
+- [テスト計画](docs/test-plan.md): 要件とテストの対応表、リリース前の手動チェックリスト
 
 ## コミットしないもの
 
@@ -30,7 +28,6 @@
 ```
 cd android
 ./gradlew :app:assembleDebug        # デバッグ版の APK
-./gradlew :app:testDebugUnitTest    # 単体テスト（並び順のルールなど）
 ```
 
 - `app/google-services.json` を置くと Google Services プラグインが有効になる。無くてもビルドは通るが Firebase は動かない
@@ -46,34 +43,11 @@ cd android
 
   `storeFile` は `android/` からの相対パス。
 
-## worker/
+## worker/ と firebase/ の反映
+
+初回の準備（ログイン、プロジェクト ID、シークレット）は手順書4章と6章。
 
 ```
-cd worker
-npm install
-npm run typecheck
-npm test                 # 単体テスト（IDトークンの検証など）
-npm run test:emulator    # Firestore エミュレータ上で各エンドポイントを動かす（先に firebase/ で npm install）
-npx wrangler login
-npm run deploy
+(cd worker && npm run deploy)      # Worker を公開
+(cd firebase && npm run deploy)    # ルールとインデックスを反映
 ```
-
-`wrangler.jsonc` の `FIREBASE_PROJECT_ID` を実際のプロジェクト ID に置き換える。シークレットは `npx wrangler secret put GCP_SERVICE_ACCOUNT_JSON` と `ALLOWED_EMAILS`（手順書6章）。手元で動かすときは `.dev.vars.example` を `.dev.vars` にコピーする。
-
-## firebase/
-
-```
-cd firebase
-npm install             # Firebase CLI とテスト用のパッケージ（このフォルダに入る）
-npm test                # エミュレータでセキュリティルールを確かめる
-npx firebase use --add  # プロジェクトを選び、別名は default
-npm run deploy          # ルールとインデックスを反映
-```
-
-エミュレータには Java が要る（`docs/development.md`）。
-
-`firestore.rules` は設計書14章のコードそのまま。設計書を変えたらこちらも合わせる。
-
-## E2E テスト
-
-`scripts/e2e.sh` で、手元の Firebase エミュレータと Worker を相手に動かす。手順は `docs/development.md`。

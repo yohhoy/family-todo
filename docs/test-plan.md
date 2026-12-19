@@ -3,19 +3,20 @@
 自動テストの中身はテストコードが正（テスト名とコメントに、何を確かめるかと設計書の章を書く）。
 この文書は「設計書のどの要件を、どの層で確かめているか」の対応表と、自動テストでは代わりにならないものの手動チェックリストだけを持つ。
 
-- 要件を足したり変えたりしたら、この表の行も直す。どの層にも○がない行は、テストの抜け
-- 不具合を直したら、まず回帰テストを足す。自動化できなければ、理由を付けて手動チェックリストに足す
+どの層にも○がない行は、テストの抜け。手動チェックリストに項目を足すときは、自動化できない理由を付ける。
 
-## 層と実行方法
+## 層
 
-| 層 | 場所 | 実行 | 相手 |
-|---|---|---|---|
-| 単体（Android） | `android/app/src/test` | `cd android && ./gradlew testDebugUnitTest` | なし |
-| 単体（Worker） | `worker/test/*.test.ts` | `cd worker && npm test` | なし |
-| Worker 結合 | `worker/test/app.emulator.test.ts` | `cd worker && npm run test:emulator` | Firestore エミュレータ |
-| ルール | `firebase/test/rules.test.ts` | `cd firebase && npm test` | Firestore エミュレータ |
-| E2E | `android/app/src/androidTest` | `scripts/e2e.sh`（Android エミュレータを起動しておく） | Firebase エミュレータ、手元の Worker（`widget/` のテストはバックエンドを使わない） |
-| 手動 | 下のチェックリスト | リリース前 | 実機、本番の Firebase と Worker |
+実行方法は `docs/development.md`。
+
+| 層 | 場所 | 相手 |
+|---|---|---|
+| 単体（Android） | `android/app/src/test` | なし |
+| 単体（Worker） | `worker/test/*.test.ts` | なし |
+| Worker 結合 | `worker/test/app.emulator.test.ts` | Firestore エミュレータ |
+| ルール | `firebase/test/rules.test.ts` | Firestore エミュレータ |
+| E2E | `android/app/src/androidTest` | Firebase エミュレータ、手元の Worker（`widget/` のテストはバックエンドを使わない） |
+| 手動 | 下のチェックリスト（リリース前） | 実機、本番の Firebase と Worker |
 
 ## 要件との対応
 
@@ -66,7 +67,7 @@
 | 3, 6 | 画面を回転しても、設定画面のカテゴリの追加・名前変更・削除のダイアログが入力と選択ごと残り、履歴は読み込んだ続きと見ていた位置が残る | | | | ○ | |
 | − | 文字を最大（2倍）にしても欠けず、シートのボタンに届く（アプリの主な画面、ウィジェット） | | | | ○ | |
 | − | 押せるものとスライダーに、読み上げる名前がある（アプリの主な画面） | | | | ○ | |
-| 4 | ニックネームの変更、猶予期間の設定 | | | ○（ニックネーム） | ○（もう1台への反映を含む） | |
+| 3, 6 | ニックネームの変更、猶予期間の設定 | | | ○（ニックネーム） | ○（もう1台への反映を含む） | |
 
 ## 手動チェックリスト（リリース前）
 

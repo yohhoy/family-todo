@@ -70,20 +70,20 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 - 順番待ちの間と実行中、終わってから2分間は、自動スリープを防ぐ（macOS のみ。次のテストとの間で防止が途切れると、すぐスリープに入ることがあるため）。ふたを閉じたときのスリープは防げない
 - E2E は20分で終わらなければ失敗にする。`FAMILY_TODO_E2E_TIMEOUT=40m` のように変えられる
 
-下のコマンドを直接使うときはロックがかからない。エミュレータを使うものは `scripts/test_lock.py --wait -- <コマンド>` で包む。
-
-個別に動かすときのコマンドは次のとおり。
+個別に動かすときのコマンドは次のとおり。ロックがかからないので、エミュレータを使うものは `scripts/test_lock.py --wait -- <コマンド>` で包む。
 
 | テスト | 実行 |
 |---|---|
 | Android 単体 | `cd android && ./gradlew testDebugUnitTest lintDebug` |
-| 順番待ちとスリープ防止（`scripts/test_lock.py` を変えたとき。`check.sh` には入れていない） | `python3 scripts/test_lock_test.py` |
-| 使う端末の選び方（`scripts/lib.sh` を変えたとき。`check.sh` には入れていない） | `python3 scripts/device_select_test.py` |
-| リリース版の APK（配布する前。`google-services.json` が要る。`check.sh` には入れていない） | `scripts/check_release.sh` |
+| 順番待ちとスリープ防止（`scripts/test_lock.py` を変えたとき）※ | `python3 scripts/test_lock_test.py` |
+| 使う端末の選び方（`scripts/lib.sh` を変えたとき）※ | `python3 scripts/device_select_test.py` |
+| リリース版の APK（配布する前。`google-services.json` が要る）※ | `scripts/check_release.sh` |
 | Worker 単体 | `cd worker && npm run typecheck && npm run lint && npm test` |
 | Worker 結合（Firestore エミュレータ） | `cd worker && npm run test:emulator` |
 | Firestore ルール | `cd firebase && npm test` |
 | E2E | 下の「E2E テスト」 |
+
+※ は `check.sh` に入れていない。
 
 `worker/` の `npm test` は、エミュレータが無いと結合テストを飛ばす（skipped と表示され、失敗にはならない）。結合テストは `npm run test:emulator` で必ず動かす。
 

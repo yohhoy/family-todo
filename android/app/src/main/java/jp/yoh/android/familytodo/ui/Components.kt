@@ -49,7 +49,7 @@ import java.time.format.DateTimeFormatter
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.limit
 
-/** 端末のライト・ダーク設定に合わせて切り替える（設計書7章）。配色は未決事項のため、当面は端末の壁紙に合わせた色を使う */
+/** 端末のライト・ダーク設定に合わせて切り替え、配色は端末の壁紙に合わせる（設計書7章） */
 @Composable
 fun FamilyTodoTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
