@@ -112,8 +112,8 @@ cd android
 |---|---|---|
 | `scripts/check.sh`（quick） | Android の単体テストと lint、Worker の型検査と ESLint と単体テスト | 約10秒（ビルド済みのとき） |
 | `scripts/check.sh full` | quick に加えて、Worker の結合テストと Firestore ルールのテスト | 約1分 |
-| `scripts/check.sh e2e` | E2E | 約9分 |
-| `scripts/check.sh all` | full と e2e | 約9分半 |
+| `scripts/check.sh e2e` | E2E | 約7分 |
+| `scripts/check.sh all` | full と e2e | 約7分半 |
 
 `full`、`e2e`、`all`、`scripts/e2e.sh`、`scripts/screenshots.sh` は、エミュレータを取り合わないよう、この PC で同時に1つしか動かない（worktree が違っても同じ）。
 - 使用中なら、使っている処理を表示して終わる（終了コード 75）。最初の引数か段階のあとに `--wait` を付けると、空くまで待つ

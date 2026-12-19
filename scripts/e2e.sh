@@ -35,6 +35,8 @@ fi
 WORKER_PID=""
 cleanup() {
   [ -n "$WORKER_PID" ] && kill "$WORKER_PID" 2>/dev/null || true
+  # テストが途中で落ちても、端末を待機状態のまま残さない（WidgetPlace の awaitDrawingFinished）
+  "$ADB" shell cmd deviceidle unforce >/dev/null 2>&1 || true
   stop_booted_emulator
 }
 trap cleanup EXIT

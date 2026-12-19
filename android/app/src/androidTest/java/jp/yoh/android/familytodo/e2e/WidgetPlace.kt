@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
+import android.os.PowerManager
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
@@ -18,10 +19,13 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
+import jp.yoh.android.familytodo.sync.Work
 import jp.yoh.android.familytodo.widget.TodoWidgetReceiver
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -110,6 +114,32 @@ class WidgetPlace(
             view = host!!.createView(activity.createConfigurationContext(config), id, manager.getAppWidgetInfo(id))
             parent.addView(view, params)
         }
+    }
+
+    /**
+     * Glance の描画の処理が終わるのを待つ。残っている間は、保存した値の変化を自分で見つけて描き直すので、
+     * ほかのきっかけ（定期の作業、設定）での描き直しを確かめる前に呼ぶ。
+     *
+     * ふだんは約45秒で終わる。端末を軽い待機状態にすると、夜中と同じく、Glance が5秒で時間切れにする。
+     * WorkManager で取り消して縮めない（取り消すとウィジェットが更新され、描き直しのきっかけが無くても通ってしまう）
+     */
+    fun awaitDrawingFinished() {
+        val power = app.context.getSystemService(PowerManager::class.java)
+        val works = WorkManager.getInstance(app.context)
+        // 操作から猶予期間のあとに動く通知の作業も描き直すので、先に終わらせる
+        Backend.await(timeoutMs = 30_000, what = "通知の作業の終わり") {
+            true.takeIf { works.getWorkInfosForUniqueWork(Work.NOTIFY).get().all { it.state.isFinished } }
+        }
+        try {
+            val reply = app.device.executeShellCommand("cmd deviceidle force-idle light")
+            Backend.await(what = "待機状態に入る（$reply）") { true.takeIf { power.isDeviceLightIdleMode } }
+            Backend.await(timeoutMs = 120_000, what = "描画の処理の終わり") {
+                true.takeIf { works.getWorkInfosByTag("androidx.glance.session.SessionWorker").get().none { it.state == WorkInfo.State.RUNNING } }
+            }
+        } finally {
+            app.device.executeShellCommand("cmd deviceidle unforce")
+        }
+        Backend.await(what = "待機状態から戻る") { true.takeIf { !power.isDeviceLightIdleMode } }
     }
 
     /** ホーム画面から外したことにする */

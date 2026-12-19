@@ -29,7 +29,6 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import java.time.Instant
 import java.time.LocalDate
@@ -258,16 +257,11 @@ class WidgetE2ETest {
                 find(By.text("Wash car"))
                 assertFalse(isRed(widgetText(formatDue(due.toString(), due)).currentTextColor))
 
-                // 描画の処理が残っている間は描き直しにならないことがあるので、夜中と同じように終わってから始める。
-                // 約45秒かかるが、取り消して縮めない（取り消すとウィジェットが更新され、描き直しの作業が無くても通ってしまう）
-                val works = WorkManager.getInstance(context)
-                Backend.await(timeoutMs = 120_000, what = "描画の処理の終わり") {
-                    true.takeIf { works.getWorkInfosByTag("androidx.glance.session.SessionWorker").get().none { it.state == WorkInfo.State.RUNNING } }
-                }
+                widgets.awaitDrawingFinished() // 夜中と同じように、描画の処理が残っていない状態から始める
                 TimeZone.setDefault(zoneWhereTimeIs(hour = 25))
                 val today = LocalDate.now()
                 assertEquals(due.plusDays(1), today)
-                works.enqueue(OneTimeWorkRequestBuilder<WidgetRedrawWorker>().build())
+                WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<WidgetRedrawWorker>().build())
 
                 assertTrue("前日の完了が残っている", device.wait(Until.gone(By.text("Wash car")), WAIT_MS))
                 find(By.text("Pay rent"))

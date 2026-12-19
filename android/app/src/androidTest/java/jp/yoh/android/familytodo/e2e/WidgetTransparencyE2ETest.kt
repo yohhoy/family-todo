@@ -13,8 +13,6 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
@@ -91,6 +89,7 @@ class WidgetTransparencyE2ETest {
     fun sliderAppliesToAllWidgets() {
         with(app) {
             signInAndCreateFamily()
+            runBlocking { context.graph.repo.setGraceSeconds(0) } // 追加の通知の作業を待たせない
             addTodo("Buy milk")
             val ids = listOf(widgets.place(ViewTarget.All), widgets.addHidden(ViewTarget.Mine))
             compose.activityRule.scenario.recreate() // 置き場からアプリの画面に戻す
@@ -98,12 +97,7 @@ class WidgetTransparencyE2ETest {
             openSettings()
             compose.onNodeWithText(s(R.string.advanced)).performClick()
 
-            // 描画の処理が残っている間は、保存した値を自分で見つけて描き直す。設定からの描き直しを確かめるため、終わるのを待つ。
-            // 約45秒かかるが、取り消して縮めない（WidgetE2ETest の redrawAfterMidnightUpdatesTheWidgetOffline と同じ）
-            val works = WorkManager.getInstance(context)
-            Backend.await(timeoutMs = 120_000, what = "描画の処理の終わり") {
-                true.takeIf { works.getWorkInfosByTag("androidx.glance.session.SessionWorker").get().none { it.state == WorkInfo.State.RUNNING } }
-            }
+            widgets.awaitDrawingFinished() // 設定からの描き直しを確かめるため
             setSlider(s(R.string.widget_transparency, 0), 40f)
             compose.waitUntil(5_000) { exists(hasText(s(R.string.widget_transparency, 40))) }
             compose.waitUntil(5_000) { runBlocking { context.graph.store.current().settings.widgetTransparency } == 40 }
