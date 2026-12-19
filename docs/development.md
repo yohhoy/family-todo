@@ -1,6 +1,27 @@
 # 開発の手順
 
-手元での開発、動作確認、テストの手順をまとめる。ビルドとデプロイのコマンドは README、要件とテストの対応表は `docs/test-plan.md` を見る。
+手元での開発、ビルドと反映、動作確認、テストの手順をまとめる。要件とテストの対応表は `docs/test-plan.md` を見る。
+
+## フォルダ構成
+
+| フォルダ | 中身 |
+| --- | --- |
+| `android/` | Android アプリ本体とウィジェット。Android Studio ではこのフォルダを開く |
+| `worker/` | Cloudflare Worker `family-todo-workers`（`package.json` と `wrangler.jsonc`） |
+| `firebase/` | Firestore のセキュリティルールとインデックス（Firebase CLI で反映） |
+| `docs/` | 設計書、手順書、テスト計画、README の画像 |
+
+`android/app/src/main/res/drawable/` のアイコンは、`ic_launcher_foreground.xml` を除き Google の Material Icons（Apache License 2.0）による。
+
+## コミットしないもの
+
+`.gitignore` 済み。どれもリポジトリの外（パスワードマネージャーなど）で管理する。
+
+- `android/app/google-services.json`
+- 署名鍵（`*.jks`）と `android/keystore.properties`
+- サービスアカウントの鍵 JSON（Workers のシークレットに登録したら PC から消す）
+- `worker/.dev.vars`
+- `firebase/.firebaserc`（Firebase のプロジェクト ID が入る。`wrangler.jsonc` などコミットするファイルにも、ID を書かない）
 
 ## 必要な環境
 
@@ -53,6 +74,35 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 
 - Firebase エミュレータが `java -version` で失敗する: `JAVA_HOME` が無い（macOS の `/usr/bin/java` は `JAVA_HOME` を見る）
 - Gradle が「SDK location not found」で止まる: `ANDROID_HOME` も `local.properties` も無い
+
+## アプリのビルド（`android/`）
+
+```
+cd android
+./gradlew :app:assembleDebug        # デバッグ版の APK
+```
+
+- `app/google-services.json` を置くと Google Services プラグインが有効になる。無くてもビルドは通るが Firebase は動かない
+- `local.properties` に Workers の URL を書く: `familytodo.workerBaseUrl=https://family-todo-workers.<サブドメイン>.workers.dev`
+- リリース署名は `keystore.properties`（`android/` 直下）に書く:
+
+  ```
+  storeFile=../path/to/family-todo-release.jks
+  storePassword=...
+  keyAlias=release
+  keyPassword=...
+  ```
+
+  `storeFile` は `android/` からの相対パス。
+
+## サーバー側の反映（`worker/` と `firebase/`）
+
+初回の準備（ログイン、プロジェクト ID、シークレット）は `docs/server-setup.md` の4章と6章。
+
+```
+(cd worker && npm run deploy)      # Worker を公開
+(cd firebase && npm run deploy)    # ルールとインデックスを反映
+```
 
 ## テストの実行
 

@@ -326,7 +326,7 @@ Workers の無料プランは、1回の呼び出しで使える CPU 時間が短
 | Workers の URL（6章） | `android/local.properties` の `familytodo.workerBaseUrl` |
 | 署名鍵の場所とパスワード（1章） | `android/keystore.properties` |
 
-`local.properties` と `keystore.properties` の書き方は `README.md` の「android/」にある。どちらもコミットしない。`keyPassword` には、キーストアと同じパスワードを書く。
+`local.properties` と `keystore.properties` の書き方は `docs/development.md` の「アプリのビルド」にある。どちらもコミットしない。`keyPassword` には、キーストアと同じパスワードを書く。
 
 ### サーバー側だけで確かめること
 

@@ -44,5 +44,5 @@
 | `android/` | アプリとウィジェット。作業するときは `android/CLAUDE.md` も読む |
 | `worker/` | Cloudflare Worker。作業するときは `worker/CLAUDE.md` も読む |
 | `firebase/` | Firestore のルールとインデックス。`npm test` でルールのテスト（Java が要る）。`firestore.rules` は設計書14章に合わせる |
-| `docs/development.md` | 必要な環境、テストの実行、E2E、ローカルでの動作確認 |
+| `docs/development.md` | フォルダ構成、必要な環境、ビルドと反映、テストの実行、E2E、ローカルでの動作確認 |
 | `docs/test-plan.md` | 要件とテストの対応表、リリース前の手動チェックリスト |
