@@ -86,8 +86,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 起動時: 家族が分かっていれば同期、分からなければ users/{uid} から探す */
-    fun start() {
+    private var started = false
+
+    /**
+     * 画面を作るたびに呼ぶ。画面の回転では ViewModel が残るので何もしない。
+     * OS がプロセスを終了させたあとに戻ったときは、保存された状態があっても ViewModel は新しいので、起動時と同じく取得する
+     */
+    fun startOnce() {
+        if (started) return
+        started = true
+        start()
+    }
+
+    /** 起動時とサインインのあと: 家族が分かっていれば同期、分からなければ users/{uid} から探す */
+    private fun start() {
         if (!_signedIn.value) return
         viewModelScope.launch {
             val s = graph.store.current()
