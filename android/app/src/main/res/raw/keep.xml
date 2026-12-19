@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  リリース版のリソース削減で消さないもの。
+  default_web_client_id は名前で探している（AppViewModel.signIn）ため、未使用と判定され、Google サインインができなくなる。
+  消えていないことは scripts/check_release.sh で確かめる
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/default_web_client_id" />
