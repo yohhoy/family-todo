@@ -40,7 +40,7 @@ class SetupErrorsE2ETest {
         Backend.reset()
     }
 
-    /** 許可外のアカウントでの作成と、使えない招待コードは、理由を出して断る。そのあと正しいコードで参加できる */
+    /** 許可外のアカウントでの作成と、使えない招待コードは、理由を出して断る。そのあと正しいコードで参加できる。ほかの理由の文は ErrorMessageTest */
     @Test
     fun refusalsAreExplainedAndCanBeRetried() {
         with(app) {
@@ -51,22 +51,15 @@ class SetupErrorsE2ETest {
             fun invite() = Backend.worker("/invite", parent, JSONObject()).getString("code")
             val used = invite()
             Backend.worker("/join", Backend.signUp("papa@example.com"), JSONObject().put("code", used).put("nickname", "パパ"))
-            val expired = invite().also { Backend.expireInvite(it) }
 
             signIn("child@example.com")
             compose.onNode(hasText(s(R.string.setup_nickname)) and hasSetTextAction()).performTextReplacement("ぼく")
             press(R.string.setup_create)
             awaitMessage(R.string.error_not_allowed)
 
-            for ((code, message) in listOf(
-                "ABC" to R.string.error_invalid_code,
-                used to R.string.error_code_used,
-                expired to R.string.error_code_expired,
-            )) {
-                enterCode(code)
-                press(R.string.setup_join)
-                awaitMessage(message)
-            }
+            enterCode(used)
+            press(R.string.setup_join)
+            awaitMessage(R.string.error_code_used)
 
             enterCode(invite())
             press(R.string.setup_join)

@@ -188,27 +188,19 @@ class DisplayE2ETest {
         }
     }
 
-    /** 文字を最大（2倍）にしても、文字が欠けず、シートのボタンに届く */
+    /** 文字を最大（2倍）にしても、文字が欠けず、シートのボタンに届く。押せるものとスライダーには、読み上げる名前がある */
     @Test
-    fun largestFontDoesNotCutTextOrButtons() {
+    fun largestFontFitsAndEveryControlHasALabel() {
         with(app) {
             prepareTodos()
             setFontScale(2f)
             compose.waitUntil(10_000) { activityConfiguration().fontScale == 2f && exists(row("Buy milk")) }
-            val cut = mutableListOf<String>()
-            visitScreens { screen -> cutTexts().mapTo(cut) { "$screen: $it" } }
-            assertEquals("欠けている文字", emptyList<String>(), cut)
-        }
-    }
-
-    /** 押せるものとスライダーには、読み上げる名前がある */
-    @Test
-    fun everyControlHasALabel() {
-        with(app) {
-            prepareTodos()
-            val unnamed = mutableListOf<String>()
-            visitScreens { screen -> unnamedControls().mapTo(unnamed) { "$screen: $it" } }
-            assertEquals("名前のない部品", emptyList<String>(), unnamed)
+            val problems = mutableListOf<String>()
+            visitScreens { screen ->
+                cutTexts().mapTo(problems) { "$screen: 欠けている文字 $it" }
+                unnamedControls().mapTo(problems) { "$screen: 名前のない部品 $it" }
+            }
+            assertEquals(emptyList<String>(), problems)
         }
     }
 

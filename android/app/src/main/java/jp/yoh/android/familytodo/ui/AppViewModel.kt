@@ -283,7 +283,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private const val TAG = "AppViewModel"
 
         /** Workers のエラーコードと、利用者に出す文 */
-        private val ERROR_MESSAGES = mapOf(
+        internal val ERROR_MESSAGES = mapOf(
             "offline" to R.string.error_offline,
             "not_allowed" to R.string.error_not_allowed,
             "already_member" to R.string.error_already_member,

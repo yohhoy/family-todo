@@ -164,15 +164,6 @@ object Backend {
         request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
     }
 
-    /** 招待コードの期限を過ぎたことにする（管理者として） */
-    fun expireInvite(code: String) {
-        val past = JSONObject().put("timestampValue", Instant.now().minusSeconds(60).toString())
-        val write = JSONObject()
-            .put("update", JSONObject().put("name", "$DOCS/invites/$code").put("fields", JSONObject().put("expiresAt", past)))
-            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("expiresAt")))
-        request("POST", "$FIRESTORE/v1/$DOCS:commit", JSONObject().put("writes", JSONArray().put(write)), "Bearer $OWNER")
-    }
-
     private fun updateTodoAs(user: User, familyId: String, todoId: String, field: String, value: JSONObject, transform: JSONObject? = null) {
         val family = "$DOCS/families/$familyId"
         val transforms = JSONArray().put(serverTime("updatedAt"))

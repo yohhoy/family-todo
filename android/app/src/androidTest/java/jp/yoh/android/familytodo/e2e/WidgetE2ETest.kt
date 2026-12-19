@@ -232,24 +232,6 @@ class WidgetE2ETest {
         }
     }
 
-    /** 期限切れは赤（設計書7章） */
-    @Test
-    fun overdueIsRed() {
-        with(app) {
-            val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
-            val today = LocalDate.now()
-            val (yesterday, tomorrow) = today.minusDays(1).toString() to today.plusDays(1).toString()
-            Backend.addTodoAs(appUser(), familyId, categoryId, "late", "Late", dueDate = yesterday)
-            Backend.addTodoAs(appUser(), familyId, categoryId, "soon", "Soon", dueDate = tomorrow)
-            place(ViewTarget.All)
-            tapRefreshUntil(By.text("Soon"))
-
-            assertTrue(isRed(widgetText(formatDue(yesterday, today)).currentTextColor))
-            assertFalse(isRed(widgetText(formatDue(tomorrow, today)).currentTextColor))
-        }
-    }
-
     /**
      * オフラインのまま日付が変わっても、描き直しの作業だけで、期限の色と前日の完了が切り替わる（設計書8章）。
      * 日付が変わるのを待つ代わりに、アプリの時間帯を22時から翌1時にずらす。1時間おきの登録は PeriodicWorkTest
