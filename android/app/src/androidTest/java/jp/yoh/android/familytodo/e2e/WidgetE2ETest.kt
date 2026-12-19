@@ -155,6 +155,22 @@ class WidgetE2ETest {
         }
     }
 
+    /** 家族の変更の通知を受けると、何も押さなくてもウィジェットに出る（設計書8章・11章） */
+    @Test
+    fun notificationUpdatesTheWidget() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val papa = addFamilyMember("パパ")
+            place(ViewTarget.All)
+            find(By.text(s(R.string.widget_empty)))
+
+            Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
+            receiveNotification(sender = "papa-device")
+            assertTrue("通知を受けても出ない", device.wait(Until.hasObject(By.text("Buy milk")), 40_000) == true)
+        }
+    }
+
     /** 表示中のカテゴリが削除されたら「すべて」に戻る（設計書5章） */
     @Test
     fun deletedCategoryFallsBackToAll() {

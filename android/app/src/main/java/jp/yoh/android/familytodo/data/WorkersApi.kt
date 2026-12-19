@@ -15,6 +15,13 @@ class ApiException(val status: Int, val code: String) : Exception("workers $stat
 
 data class Invite(val code: String, val expiresAt: Instant)
 
+/** Workers の応答を読む。失敗なら [ApiException]。JSON でない応答（Cloudflare のエラー画面など）は http_<状態コード> とする */
+internal fun parseReply(status: Int, text: String): JSONObject {
+    val obj = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+    if (status !in 200..299) throw ApiException(status, obj.optString("error", "http_$status"))
+    return obj
+}
+
 /**
  * Cloudflare Workers（family-todo-workers）の呼び出し（設計書12章）。
  * どの呼び出しにも Firebase の IDトークンを付ける。
@@ -44,9 +51,7 @@ class WorkersApi(private val baseUrl: String, private val auth: () -> FirebaseAu
                 val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
                     ?.use { it.readBytes().decodeToString() }
                     .orEmpty()
-                val obj = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
-                if (status !in 200..299) throw ApiException(status, obj.optString("error", "http_$status"))
-                obj
+                parseReply(status, text)
             } catch (e: IOException) {
                 throw ApiException(0, "offline")
             } finally {

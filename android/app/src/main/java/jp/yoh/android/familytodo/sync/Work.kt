@@ -16,8 +16,8 @@ import java.util.concurrent.TimeUnit
 object Work {
     internal const val PERIODIC = "periodic-sync"
     internal const val PERIODIC_REDRAW = "periodic-redraw"
-    private const val SYNC_NOW = "sync-now"
-    private const val NOTIFY = "notify"
+    internal const val SYNC_NOW = "sync-now"
+    internal const val NOTIFY = "notify"
     private const val GRACE = "grace-expiry"
     private const val WIDGET_REFRESH = "widget-refresh"
 

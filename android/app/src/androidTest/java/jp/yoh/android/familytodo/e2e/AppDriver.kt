@@ -1,5 +1,9 @@
 package jp.yoh.android.familytodo.e2e
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
@@ -26,6 +30,8 @@ import androidx.test.uiautomator.UiDevice
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
 import java.util.concurrent.CopyOnWriteArrayList
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Limits
@@ -132,6 +138,23 @@ class AppDriver(private val compose: ComposeTestRule) {
     fun goOnline() {
         device.executeShellCommand("cmd connectivity airplane-mode disable")
         runBlocking { FirebaseFirestore.getInstance().enableNetwork().await() }
+    }
+
+    /**
+     * 「更新あり」の通知が届いたことにする。FCM にはエミュレータが無いので、通知の受け手としてマニフェストに
+     * 登録したサービスに、届いた内容を直接渡す。sender は送信元のインストール ID
+     */
+    fun receiveNotification(sender: String?) {
+        val receiver = context.packageManager.queryIntentServices(
+            Intent("com.google.firebase.MESSAGING_EVENT").setPackage(context.packageName),
+            PackageManager.ResolveInfoFlags.of(0),
+        ).maxBy { it.priority }.serviceInfo.name
+        val service = Class.forName(receiver).getDeclaredConstructor().newInstance() as FirebaseMessagingService
+        ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java)
+            .apply { isAccessible = true }.invoke(service, context)
+        val message = RemoteMessage.Builder("test").addData("type", "changed")
+        sender?.let { message.addData("sender", it) }
+        service.onMessageReceived(message.build())
     }
 
     /** これ以降に出たトーストの文を集める。トーストは別のウィンドウに短く出るだけなので、画面からは探さない */

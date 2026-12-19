@@ -40,10 +40,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         val result = graph.sync.sync()
         Widgets.updateAll(applicationContext)
-        return when (result) {
-            is SyncResult.Offline, is SyncResult.Failed -> if (runAttemptCount < 3) Result.retry() else Result.success()
-            else -> Result.success()
-        }
+        return afterSync(result, runAttemptCount)
     }
 
     companion object {
@@ -81,8 +78,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } catch (e: CancellationException) {
             throw e // 次の操作で登録し直された
         } catch (e: Exception) {
-            if (e.isPermissionDenied) return Result.success() // 家族から外された
-            return if (e.isOffline) Result.retry() else Result.failure()
+            return afterReconcileError(permissionDenied = e.isPermissionDenied, offline = e.isOffline)
         }
         Widgets.updateAll(applicationContext)
         if (lost) {
@@ -95,11 +91,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             graph.api.notify(graph.installationId())
             Result.success()
         } catch (e: ApiException) {
-            when {
-                e.status == 403 || e.status == 400 -> Result.success()
-                runAttemptCount < 5 -> Result.retry()
-                else -> Result.failure()
-            }
+            afterNotifyError(e.status, runAttemptCount)
         }
     }
 }

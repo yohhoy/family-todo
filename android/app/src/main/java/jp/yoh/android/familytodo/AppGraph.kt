@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.annotation.VisibleForTesting
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -34,8 +35,10 @@ class AppGraph(context: Context) {
      */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** エミュレータ用の設定では ID を得られないので、テストではここに入れる */
     @Volatile
-    private var cachedInstallationId: String? = null
+    @VisibleForTesting
+    internal var cachedInstallationId: String? = null
 
     /** この端末の Firebase インストール ID。自分が送った通知を見分けるのに使う（設計書12章） */
     suspend fun installationId(): String? = cachedInstallationId ?: runCatching {

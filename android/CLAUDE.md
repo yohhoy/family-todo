@@ -13,6 +13,7 @@ Android 17（API 37）以降専用のアプリとウィジェット。Compose �
   - 項目の比較と写し: `data/TodoFields.kt`
   - 取得結果の取り込み: `sync/SyncEngine.kt` の `merged()`
   - 送信後の突き合わせ: `sync/Reconcile.kt`
+  - 失敗した作業をやり直すか: `sync/Retry.kt`
 - `TodoRepository`、`SyncEngine.doSync`、Worker（WorkManager）、画面は、上の関数を呼んで結果を書き込むだけにする
 - 時刻と日付は引数で受け取る。判断を含む処理の中で `System.currentTimeMillis()` や `LocalDate.now()` を呼ばない。テストが実行時の時計に左右されないようにするため
 
