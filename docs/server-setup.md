@@ -348,6 +348,14 @@ Workers の無料プランは、1回の呼び出しで使える CPU 時間が短
 
 - [ ] Cloudflare の Worker の画面で、CPU 時間が10ミリ秒に収まっている（設計書16章）
 
+### 家族に配る前に、アプリを Google に登録する
+
+Google の開発者確認（2027年以降に世界へ広がる予定。日本の開始日は公式ページに見つからない）に備える（設計書14章）。
+
+1. Android Developer Console で、小規模配布用（limited distribution）のアカウントを作る。無料で、公的な身分証は要らない。2段階認証と、氏名と住所を入れた Google の支払いプロファイルが要る。
+2. パッケージ名 `jp.yoh.android.familytodo` を登録する。1章の鍵で署名した APK を出して、自分のアプリだと示す。
+3. 家族の端末を登録する。QR コードかリンクを端末で開き、承認してもらう（50台まで）。
+
 ### 運用で行うこと
 
 - 作業のあとはログアウトする: 設定や公開が終わったら `npx wrangler logout`（`worker/`）と `npx firebase logout`（`firebase/`）を実行する
@@ -368,4 +376,5 @@ Workers の無料プランは、1回の呼び出しで使える CPU 時間が短
 - APIキーとサービスアカウントの鍵: APIキーは秘密ではないが、使う API だけに制限する。サービスアカウントの鍵は秘密にする（[チェックリスト](https://firebase.google.com/support/guides/security-checklist)）
 - テストユーザー（3章）: 名前、メールアドレス、プロフィールだけを使うなら、登録は要らない（[OAuth 同意画面](https://support.google.com/cloud/answer/15549945)）
 - 鍵の削除（5章）: 発行済みのアクセストークンは失効しない（[サービスアカウントの鍵](https://docs.cloud.google.com/iam/docs/keys-create-delete)）
+- アプリの登録（7章）: [開発者確認](https://developer.android.com/developer-verification)、[小規模配布](https://developer.android.com/developer-verification/guides/limited-distribution)、[FAQ](https://developer.android.com/developer-verification/guides/faq)
 - Workers（6章）: [CPU 時間の上限](https://developers.cloudflare.com/workers/platform/limits/)、[定期実行の反映時間](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
