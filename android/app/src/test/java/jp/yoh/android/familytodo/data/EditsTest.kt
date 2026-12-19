@@ -140,6 +140,33 @@ class EditsTest {
         assertEquals(60L, undone.updatedAt)
     }
 
+    /** 昨日以前の完了は端末内に無いので、履歴で読んだ内容から戻す（設計書6章） */
+    @Test
+    fun undoingFromHistoryBringsTheTodoBackWithItsOtherFields() {
+        val done = old.copy(done = true, doneBy = "papa", doneAt = 100, important = true, order = 3.0)
+        val s = LocalState(uid = "mama").withUndoneFromHistory(done, now = 500)!!
+        assertEquals(done.copy(done = false, doneBy = null, doneAt = null, updatedAt = 500), s.todos["t1"])
+        assertEquals(setOf(Field.DONE), s.pending["t1"])
+    }
+
+    @Test
+    fun undoingFromHistoryKeepsUnsentLocalChangesAndEndsTheGrace() {
+        val done = old.copy(done = true, doneBy = "papa", doneAt = 100)
+        val local = LocalState(uid = "mama", grace = mapOf("t1" to GraceMark(9_999, false, false, null)))
+            .withTodo(done.copy(title = "豆乳"), listOf(Field.TITLE))
+        val s = local.withUndoneFromHistory(done, now = 500)!!
+        assertEquals("豆乳", s.todos.getValue("t1").title)
+        assertFalse(s.todos.getValue("t1").done)
+        assertEquals(setOf(Field.TITLE, Field.DONE), s.pending["t1"])
+        assertTrue(s.grace.isEmpty())
+    }
+
+    @Test
+    fun undoingFromHistoryDoesNotReviveATodoDeletedHere() {
+        val s = LocalState(uid = "mama").withPending("t1", listOf(Field.DELETED))
+        assertNull(s.withUndoneFromHistory(old.copy(done = true), now = 500))
+    }
+
     @Test
     fun graceIsAddedOnlyWhenEnabled() {
         val s = LocalState(settings = DeviceSettings(graceSeconds = 5)).withGrace(old, now = 1_000)

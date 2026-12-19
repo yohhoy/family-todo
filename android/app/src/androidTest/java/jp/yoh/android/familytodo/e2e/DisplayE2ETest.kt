@@ -131,7 +131,7 @@ class DisplayE2ETest {
         with(app) {
             val familyId = signInWithSchoolCategory()
             openSettings()
-            categoryButton(R.string.category_rename, "School").performScrollTo().performClick()
+            buttonBeside(R.string.category_rename, "School").performScrollTo().performClick()
             compose.waitUntil(5_000) { exists(hasSetTextAction()) }
             compose.onNode(hasSetTextAction()).performTextReplacement("Class")
 

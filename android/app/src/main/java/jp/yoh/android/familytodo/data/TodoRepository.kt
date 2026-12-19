@@ -119,8 +119,23 @@ class TodoRepository(
         if (t.done) {
             mapOf(Field.DONE to true, Field.DONE_BY to t.doneBy, Field.DONE_AT to FieldValue.serverTimestamp())
         } else {
-            mapOf(Field.DONE to false, Field.DONE_BY to null, Field.DONE_AT to null)
+            UNDONE
         }
+    }
+
+    /** 履歴の TODO を未完了に戻す（[withUndoneFromHistory]） */
+    suspend fun undoneFromHistory(todo: TodoItem) {
+        val (_, familyId) = session()
+        val now = clock()
+        var written = false
+        val state = store.update { s ->
+            val next = s.withUndoneFromHistory(todo, now)
+            written = next != null
+            next ?: s
+        }
+        if (!written) return
+        writeTodo(familyId, todo.id, UNDONE)
+        afterChange(state.settings.graceSeconds)
     }
 
     /** 重要マークの切り替え。家族共通（設計書2章） */
@@ -298,5 +313,8 @@ class TodoRepository(
 
     companion object {
         private const val TAG = "TodoRepository"
+
+        /** 未完了に戻すときに書く項目 */
+        private val UNDONE = mapOf(Field.DONE to false, Field.DONE_BY to null, Field.DONE_AT to null)
     }
 }

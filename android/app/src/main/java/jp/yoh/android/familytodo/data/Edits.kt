@@ -76,6 +76,18 @@ fun TodoItem.toggledDone(uid: String, now: Long): TodoItem =
     if (done) copy(done = false, doneBy = null, doneAt = null, updatedAt = now)
     else copy(done = true, doneBy = uid, doneAt = now, updatedAt = now)
 
+/**
+ * 履歴の TODO を未完了に戻す（設計書6章）。昨日以前の完了は端末内に無いので、履歴で読んだ内容を取り込む。
+ * 端末内にあればそちらを使う（未送信の変更を含むため）。猶予期間は履歴画面で済んでいるので、残っていれば消す。
+ * 自分が削除したばかりの TODO は戻さず、null を返す
+ */
+fun LocalState.withUndoneFromHistory(fromHistory: TodoItem, now: Long): LocalState? {
+    val id = fromHistory.id
+    if (Field.DELETED in pending[id].orEmpty()) return null
+    val undone = (todos[id] ?: fromHistory).copy(done = false, doneBy = null, doneAt = null, updatedAt = now)
+    return copy(grace = grace - id).withTodo(undone, listOf(Field.DONE))
+}
+
 /** 完了・重要を切り替える前の値で、猶予期間を付ける（設計書6章） */
 fun LocalState.withGrace(prev: TodoItem, now: Long): LocalState {
     val mark = Ordering.graceFor(prev, grace[prev.id], now, settings.graceSeconds) ?: return this

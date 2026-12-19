@@ -223,8 +223,8 @@ class AppDriver(private val compose: ComposeTestRule) {
     /** 一覧の上部のタブ（行のカテゴリ名と区別する） */
     fun tab(name: String) = hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
-    /** 設定画面のカテゴリの行は1つのノードにまとまっていないので、名前と同じ高さにあるボタンを選ぶ */
-    fun categoryButton(@StringRes description: Int, name: String): SemanticsNodeInteraction {
+    /** 設定画面のカテゴリと履歴の行は1つのノードにまとまっていないので、名前と同じ高さにあるボタンを選ぶ */
+    fun buttonBeside(@StringRes description: Int, name: String): SemanticsNodeInteraction {
         compose.waitUntil(5_000) { exists(hasText(name)) }
         val center = compose.onNode(hasText(name)).fetchSemanticsNode().boundsInRoot.center.y
         val node = compose.onAllNodes(hasContentDescription(s(description))).fetchSemanticsNodes()
@@ -232,7 +232,7 @@ class AppDriver(private val compose: ComposeTestRule) {
         return compose.onNode(SemanticsMatcher("${s(description)}ボタン #${node.id}") { it.id == node.id })
     }
 
-    fun categoryDeleteButton(name: String): SemanticsNodeInteraction = categoryButton(R.string.delete, name)
+    fun categoryDeleteButton(name: String): SemanticsNodeInteraction = buttonBeside(R.string.delete, name)
 
     /** 行の中のボタン（完了・重要） */
     fun button(@StringRes description: Int, title: String) =

@@ -265,7 +265,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         history = newHistoryPager()
     }
 
-    private fun newHistoryPager() = HistoryPager(viewModelScope, ::loadHistory)
+    private fun newHistoryPager() = HistoryPager(viewModelScope, ::loadHistory, onUndone = { todo -> op { repo.undoneFromHistory(todo) } })
 
     /** 完了済みを完了が新しい順に20件ずつ（設計書3章・13章）。削除済みは除くので、20件より少ないことがある */
     private suspend fun loadHistory(after: DocumentSnapshot?): Pair<List<TodoItem>, DocumentSnapshot?> {

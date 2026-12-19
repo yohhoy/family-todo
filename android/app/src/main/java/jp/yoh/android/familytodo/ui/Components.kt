@@ -115,6 +115,18 @@ fun AssigneeBadge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** 完了のチェックボックス。一覧と履歴で使う */
+@Composable
+fun DoneCheckbox(done: Boolean, onToggle: () -> Unit) {
+    IconButton(onClick = onToggle) {
+        Icon(
+            painterResource(if (done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off),
+            contentDescription = stringResource(if (done) R.string.mark_undone else R.string.mark_done),
+            tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
  * 一覧の1行（設計書4章）。左から、チェックボックス、タイトル（下にカテゴリ名）、期限日、割当者の頭文字、星（右端に固定）。
  */
@@ -135,13 +147,7 @@ fun TodoRowView(
             .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onToggleDone) {
-            Icon(
-                painterResource(if (todo.done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off),
-                contentDescription = stringResource(if (todo.done) R.string.mark_undone else R.string.mark_done),
-                tint = if (todo.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        DoneCheckbox(todo.done, onToggleDone)
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(
                 todo.title,

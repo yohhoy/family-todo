@@ -51,7 +51,7 @@ class HistorySettingsOfflineE2ETest {
         app.goOnline()
     }
 
-    /** 完了した TODO は、完了者と日時を付けて履歴に出る（設計書3章） */
+    /** 完了した TODO は、完了日時を付けて履歴に出る。誰が完了したかは出さない（設計書3章） */
     @Test
     fun completedTodosAppearInHistory() {
         with(app) {
@@ -61,11 +61,12 @@ class HistorySettingsOfflineE2ETest {
             compose.waitUntil(5_000) { exists(button(R.string.mark_undone, "Wash car")) }
 
             openMenuItem(R.string.history)
-            val doneBy = s(R.string.history_done_by, "ママ", "")
+            val doneAt = s(R.string.history_done_at, "").trim()
             compose.waitUntil(15_000) {
                 exists(hasText("Wash car")) &&
-                    exists(SemanticsMatcher("完了者") { n -> n.texts().any { it.contains(doneBy.trim()) } })
+                    exists(SemanticsMatcher("完了日時") { n -> n.texts().any { it.contains(doneAt) } })
             }
+            assertTrue("完了者は出さない", !exists(hasText("ママ", substring = true)))
         }
     }
 
@@ -151,7 +152,7 @@ class HistorySettingsOfflineE2ETest {
 
             goOffline()
             openSettings()
-            categoryButton(R.string.category_rename, "School").performClick()
+            buttonBeside(R.string.category_rename, "School").performClick()
             compose.waitUntil(5_000) { exists(hasSetTextAction()) }
             compose.onNode(hasSetTextAction()).performTextReplacement("Music")
             compose.onNodeWithText(s(R.string.ok)).performClick()
@@ -169,7 +170,7 @@ class HistorySettingsOfflineE2ETest {
         }
     }
 
-    /** 前の日に完了した TODO は一覧から消え、履歴には残る（設計書6章） */
+    /** 前の日に完了した TODO は一覧から消えて履歴に残り、履歴でチェックを外すと一覧に戻る（設計書6章） */
     @Test
     fun todosCompletedYesterdayMoveToHistory() {
         with(app) {
@@ -196,8 +197,27 @@ class HistorySettingsOfflineE2ETest {
             compose.waitUntil(5_000) { !exists(row("Wash car")) }
             assertTrue("今日の完了は残る", exists(row("Buy milk")))
 
+            runBlocking { context.graph.repo.setGraceSeconds(Limits.MAX_GRACE_SECONDS) }
             openMenuItem(R.string.history)
             compose.waitUntil(15_000) { exists(hasText("Wash car")) && exists(hasText("Buy milk")) }
+
+            // 猶予期間のうちに付け直せば、画面を離れても元の完了のまま
+            val before = Backend.get("families/$familyId/todos/$id")
+            buttonBeside(R.string.mark_undone, "Wash car").performClick()
+            buttonBeside(R.string.mark_done, "Wash car").performClick()
+            compose.onNodeWithContentDescription(s(R.string.back)).performClick()
+            compose.waitUntil(5_000) { exists(row("Buy milk")) }
+            assertTrue("付け直した TODO は一覧に戻らない", !exists(row("Wash car")))
+            assertEquals(before, Backend.get("families/$familyId/todos/$id"))
+
+            // 外したまま画面を離れると、猶予期間を待たずに未完了に戻る
+            openMenuItem(R.string.history)
+            buttonBeside(R.string.mark_undone, "Wash car").performClick()
+            compose.onNodeWithContentDescription(s(R.string.back)).performClick()
+            compose.waitUntil(5_000) { exists(button(R.string.mark_done, "Wash car")) }
+            Backend.await(what = "完了の取り消し") {
+                Backend.get("families/$familyId/todos/$id")?.takeIf { it["done"] == false && it["doneBy"] == null && it["doneAt"] == null }
+            }
         }
     }
 

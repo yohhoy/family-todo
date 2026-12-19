@@ -114,7 +114,7 @@ class FieldsCategoriesMembersE2ETest {
             refresh(untilShown = "Seed")
 
             openSettings()
-            categoryButton(R.string.category_rename, defaultName).performClick()
+            buttonBeside(R.string.category_rename, defaultName).performClick()
             compose.waitUntil(5_000) { exists(hasSetTextAction()) }
             compose.onNode(hasSetTextAction()).performTextReplacement("Home")
             compose.onNodeWithText(s(R.string.ok)).performClick()
@@ -123,7 +123,7 @@ class FieldsCategoriesMembersE2ETest {
                 Backend.get("families/$familyId/categories/$defaultId")?.takeIf { it["name"] == "Home" }
             }
 
-            categoryButton(R.string.category_up, "School").performClick()
+            buttonBeside(R.string.category_up, "School").performClick()
             Backend.await(what = "カテゴリの並び順の保存") {
                 val c = Backend.list("families/$familyId/categories")
                 c.takeIf { order(it.getValue("school")) < order(it.getValue(defaultId)) }
@@ -146,7 +146,6 @@ class FieldsCategoriesMembersE2ETest {
             Backend.worker("/join", papa, JSONObject().put("code", code).put("nickname", "パパ"))
             val categoryId = Backend.list("families/$familyId/categories").keys.first()
             Backend.addTodoAs(papa, familyId, categoryId, "open", "Fix bike", assigneeUid = papa.uid)
-            Backend.addTodoAs(papa, familyId, categoryId, "done", "Wash car", done = true)
             refresh(untilShown = "Fix bike")
             compose.waitUntil(5_000) { exists(row("Fix bike") and hasText("パ")) }
 
@@ -157,11 +156,6 @@ class FieldsCategoriesMembersE2ETest {
             openEditSheet("Fix bike")
             compose.waitUntil(5_000) { exists(hasText(LocalState.LEFT_MEMBER)) }
             closeSheet()
-            openMenuItem(R.string.history)
-            compose.waitUntil(15_000) {
-                exists(SemanticsMatcher("退出した完了者") { n -> n.texts().any { LocalState.LEFT_MEMBER in it } })
-            }
-            device.pressBack()
 
             Backend.removeMember(familyId, uid())
             tapRefresh()

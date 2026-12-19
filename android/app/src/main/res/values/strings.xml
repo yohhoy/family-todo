@@ -63,7 +63,7 @@
     <string name="not_ready">家族の情報を読み込めていません</string>
 
     <!-- 履歴 -->
-    <string name="history_done_by">%1$s が完了 · %2$s</string>
+    <string name="history_done_at">%1$s に完了</string>
     <string name="history_empty">完了したTODOはまだありません</string>
     <string name="history_load_failed">履歴を読み込めませんでした</string>
     <string name="history_more">もっと見る</string>
