@@ -8,6 +8,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -19,7 +22,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -33,6 +35,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicReference
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
@@ -273,7 +276,8 @@ class WidgetE2ETest {
                 find(By.text("Wash car"))
                 assertFalse(isRed(widgetText(formatDue(due.toString(), due)).currentTextColor))
 
-                // 描画の処理が残っている間は描き直しにならないことがあるので、夜中と同じように終わってから始める
+                // 描画の処理が残っている間は描き直しにならないことがあるので、夜中と同じように終わってから始める。
+                // 約45秒かかるが、取り消して縮めない（取り消すとウィジェットが更新され、描き直しの作業が無くても通ってしまう）
                 val works = WorkManager.getInstance(context)
                 Backend.await(timeoutMs = 120_000, what = "描画の処理の終わり") {
                     true.takeIf { works.getWorkInfosByTag("androidx.glance.session.SessionWorker").get().none { it.state == WorkInfo.State.RUNNING } }
@@ -393,22 +397,36 @@ class WidgetE2ETest {
     fun choosesTheTargetWhenPlaced() {
         with(app) {
             signInAndCreateFamily()
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
-                .setClassName(context, "jp.yoh.android.familytodo.widget.WidgetTargetActivity")
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 42)
-            ActivityScenario.launchActivityForResult<Activity>(intent).use { scenario ->
-                awaitCompose(hasText(s(R.string.widget_choose_target)))
-                compose.onNodeWithText(s(R.string.cancel)).performClick()
-                assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
-            }
-            ActivityScenario.launchActivityForResult<Activity>(intent).use { scenario ->
-                awaitCompose(hasText(s(R.string.widget_choose_target)))
+            val cancelled = configureWidget(42) { compose.onNodeWithText(s(R.string.cancel)).performClick() }
+            assertEquals(Activity.RESULT_CANCELED, cancelled.resultCode)
+            val chosen = configureWidget(42) {
                 compose.onNode(hasText(s(R.string.target_mine)) and hasAnyAncestor(isDialog())).performClick()
-                assertEquals(Activity.RESULT_OK, scenario.result.resultCode)
-                assertEquals(42, scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
             }
+            assertEquals(Activity.RESULT_OK, chosen.resultCode)
+            assertEquals(42, chosen.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
             assertEquals(ViewTarget.Mine, runBlocking { context.graph.store.current().settings.widgetTargets[42] })
         }
+    }
+
+    /**
+     * ホームアプリの代わりに設定の画面を開き、choose で選んだ結果を返す。
+     * MainActivity の上に ActivityScenario を重ねると、終わるときに45秒止まるので、MainActivity から開く
+     */
+    private fun configureWidget(appWidgetId: Int, choose: () -> Unit): ActivityResult {
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .setClassName(app.context, "jp.yoh.android.familytodo.widget.WidgetTargetActivity")
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        val result = AtomicReference<ActivityResult>()
+        lateinit var launcher: ActivityResultLauncher<Intent>
+        compose.activityRule.scenario.onActivity {
+            launcher = it.activityResultRegistry.register("configure", ActivityResultContracts.StartActivityForResult(), result::set)
+            launcher.launch(intent)
+        }
+        awaitCompose(hasText(app.s(R.string.widget_choose_target)))
+        choose()
+        compose.waitUntil(WAIT_MS) { result.get() != null }
+        compose.activityRule.scenario.onActivity { launcher.unregister() }
+        return result.get()
     }
 
     /** ホーム画面から外すと、そのウィジェットの表示対象の設定も消える。アプリは落ちない */

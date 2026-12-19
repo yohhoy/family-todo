@@ -93,23 +93,19 @@ class FamilyTodoE2ETest {
             // 新しい TODO はグループの先頭に入る
             assertTrue(top("Wash car") < top("Buy milk"))
 
-            // 完了にしても猶予期間のあいだはその場に残り、過ぎると完了済みの位置（下）へ移る
+            addTodo("Pay rent")
+
+            // 完了と重要は、猶予期間のあいだはその場に残る
             compose.onNode(button(R.string.mark_done, "Wash car")).performClick()
-            compose.waitUntil(5_000) { exists(button(R.string.mark_undone, "Wash car")) }
-            assertTrue(top("Wash car") < top("Buy milk"))
-            compose.waitUntil(15_000) { top("Wash car") > top("Buy milk") }
-            // サーバーには、完了者と完了時刻が書かれている
+            compose.onNode(button(R.string.important_off, "Buy milk")).performClick()
+            compose.waitUntil(5_000) { exists(button(R.string.mark_undone, "Wash car")) && exists(button(R.string.important_on, "Buy milk")) }
+            assertTrue(top("Pay rent") < top("Wash car") && top("Wash car") < top("Buy milk"))
+            // 過ぎると、重要は上へ、完了済みは下へ移る
+            compose.waitUntil(15_000) { top("Buy milk") < top("Pay rent") && top("Pay rent") < top("Wash car") }
+            // サーバーには、完了者と完了時刻、重要が書かれている
             Backend.await(what = "完了の書き込み") {
                 todoByTitle(familyId, "Wash car")?.takeIf { it["done"] == true && it["doneBy"] == uid && it["doneAt"] != null }
             }
-
-            // 重要も、猶予期間のあいだはその場に残り、サーバーに書かれる
-            addTodo("Pay rent")
-            assertTrue(top("Pay rent") < top("Buy milk"))
-            compose.onNode(button(R.string.important_off, "Buy milk")).performClick()
-            compose.waitUntil(5_000) { exists(button(R.string.important_on, "Buy milk")) }
-            assertTrue(top("Pay rent") < top("Buy milk"))
-            compose.waitUntil(15_000) { top("Buy milk") < top("Pay rent") }
             Backend.await(what = "重要の書き込み") { todoByTitle(familyId, "Buy milk")?.takeIf { it["important"] == true } }
 
             // 編集シートは閉じたときに保存する

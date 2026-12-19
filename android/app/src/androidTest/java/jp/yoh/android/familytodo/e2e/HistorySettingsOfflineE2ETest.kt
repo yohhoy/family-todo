@@ -109,6 +109,7 @@ class HistorySettingsOfflineE2ETest {
     fun offlineOperationsAreSentAndReconciledWhenBackOnline() {
         with(app) {
             val familyId = signInAndCreateFamily(nickname = "ママ")
+            runBlocking { context.graph.repo.setGraceSeconds(0) } // 猶予期間は確かめないので、送信後の突き合わせを待たせない
             addTodo("Milk")
             val milkId = Backend.await(what = "Milk の保存") { todoId(familyId, "Milk") }
             val code = Backend.worker("/invite", appUser(), JSONObject()).getString("code")
@@ -145,6 +146,7 @@ class HistorySettingsOfflineE2ETest {
             val familyId = signInAndCreateFamily()
             val defaultId = Backend.list("families/$familyId/categories").keys.single()
             val papa = addFamilyMember("パパ")
+            runBlocking { context.graph.repo.setGraceSeconds(0) } // 猶予期間は確かめないので、送信後の突き合わせを待たせない
             Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
             tapRefresh()
             compose.waitUntil(30_000) { exists(tab("School")) }
