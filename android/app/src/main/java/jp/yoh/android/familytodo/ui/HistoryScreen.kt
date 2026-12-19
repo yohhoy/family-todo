@@ -110,7 +110,7 @@ class HistoryPager(
     }
 }
 
-/** 履歴（設計書3章）。完了済みを新しい順に20件ずつ、完了日時を付けて出す。チェックを外すと未完了に戻す（6章） */
+/** 履歴（設計書3章）。完了済を新しい順に20件ずつ、完了日時を付けて出す。チェックを外すと未完了に戻す（6章） */
 @Composable
 fun HistoryScreen(pager: HistoryPager, state: LocalState, onBack: () -> Unit) {
     val today = LocalDate.now()

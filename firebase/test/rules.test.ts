@@ -212,7 +212,7 @@ describe("todos", () => {
     await assertFails(
       updateDoc(doc(as("alice"), `families/${F}/todos/t1`), { done: true, doneAt: serverTimestamp(), updatedAt: serverTimestamp() }),
     );
-    // 完了済みのままでも、星などほかの項目は変えられる
+    // 完了済のままでも、星などほかの項目は変えられる
     await assertSucceeds(updateDoc(doc(as("alice"), `families/${F}/todos/t1`), { important: true, updatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(ref, { done: false, doneAt: null, updatedAt: serverTimestamp() }));
   });

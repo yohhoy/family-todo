@@ -41,14 +41,14 @@ class TodoRowViewTest {
         assertEquals("ダーク", setOf(AppColors.StarDark), starColors(dark = true))
     }
 
-    /** 期限切れは赤で出す。今日が期限のものと、完了済みは赤にしない（設計書7章） */
+    /** 期限切れは赤で出す。今日が期限のものと、完了済は赤にしない（設計書7章） */
     @Test
     fun overdueIsRed() {
         for (dark in listOf(false, true)) {
             assertTrue("期限切れ dark=$dark", isRed(dueColor("2026-12-17", dark = dark)))
             assertFalse("今日 dark=$dark", isRed(dueColor("2026-12-18", dark = dark)))
             assertFalse("明日 dark=$dark", isRed(dueColor("2026-12-19", dark = dark)))
-            assertFalse("完了済み dark=$dark", isRed(dueColor("2026-12-17", done = true, dark = dark)))
+            assertFalse("完了済 dark=$dark", isRed(dueColor("2026-12-17", done = true, dark = dark)))
         }
     }
 

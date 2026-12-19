@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">家族のTODO</string>
+    <string name="app_name">家族TODO</string>
 
     <!-- ウィジェット -->
-    <string name="widget_label">家族のTODO</string>
+    <string name="widget_label">家族TODO</string>
     <string name="widget_description">家族で共有するTODOの一覧</string>
     <string name="widget_refreshing">更新中</string>
     <string name="widget_offline">オフライン</string>
@@ -34,10 +34,10 @@
     <string name="refresh_failed">更新できませんでした</string>
     <string name="sort">並べ方</string>
     <string name="sort_manual">手動順</string>
-    <string name="sort_title_asc">タイトルの昇順</string>
-    <string name="sort_title_desc">タイトルの降順</string>
+    <string name="sort_title_asc">タイトル昇順</string>
+    <string name="sort_title_desc">タイトル降順</string>
     <string name="more">その他</string>
-    <string name="history">履歴</string>
+    <string name="history">完了済</string>
     <string name="settings">設定</string>
     <string name="add">追加</string>
     <string name="empty_list">TODOはありません</string>
@@ -65,7 +65,7 @@
     <!-- 履歴 -->
     <string name="history_done_at">%1$s に完了</string>
     <string name="history_empty">完了したTODOはまだありません</string>
-    <string name="history_load_failed">履歴を読み込めませんでした</string>
+    <string name="history_load_failed">完了済のTODOを読み込めませんでした</string>
     <string name="history_more">もっと見る</string>
     <string name="back">戻る</string>
 
@@ -77,15 +77,15 @@
     <string name="category_up">上へ</string>
     <string name="category_down">下へ</string>
     <string name="category_delete_title">「%1$s」を削除</string>
-    <string name="category_delete_lead">中のTODO（完了済みを含む）を移すカテゴリを選んでください。</string>
+    <string name="category_delete_lead">中のTODO（完了済を含む）を移すカテゴリを選んでください。</string>
     <string name="category_deleting">削除中</string>
     <string name="category_resume_delete">削除を再開</string>
     <string name="category_last">最後のカテゴリは削除できません</string>
     <string name="advanced">詳細設定</string>
     <string name="nickname">ニックネーム</string>
     <string name="save">保存</string>
-    <string name="grace_seconds">完了・重要の猶予期間: %1$d秒</string>
-    <string name="grace_lead">押した直後はこの秒数だけその場に残し、もう一度押せば元に戻せます。</string>
+    <string name="grace_seconds">誤操作取り消し時間: %1$d秒</string>
+    <string name="grace_lead">完了や重要を押したあと、この秒数は行が動かず、もう一度押せばすぐ戻せます。過ぎると行が移動し、家族に通知します。</string>
     <string name="widget_transparency">ウィジェットの背景の透過度: %1$d%%</string>
     <string name="widget_transparency_lead">すべてのウィジェットに使います。壁紙によっては文字が読みにくくなります。</string>
     <string name="invite">招待コードを発行</string>

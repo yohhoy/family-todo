@@ -272,7 +272,7 @@ async function deleteCategory(request: Request, deps: Deps): Promise<Response> {
   });
   if (!found) return json({ ok: true, alreadyDeleted: true });
 
-  // 3. 完了済み・削除済みも含め、すべての TODO を移動先へ。updatedAt も更新して差分取得に載せる。
+  // 3. 完了済・削除済みも含め、すべての TODO を移動先へ。updatedAt も更新して差分取得に載せる。
   //    途中で移動先も削除され始めたら止める（消えたカテゴリに TODO を残さない）。別の移動先を選べば再開できる
   for (;;) {
     const todos = await fs.runQuery(`families/${familyId}`, {

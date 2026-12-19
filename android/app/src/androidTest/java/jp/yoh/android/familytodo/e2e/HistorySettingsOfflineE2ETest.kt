@@ -95,7 +95,7 @@ class HistorySettingsOfflineE2ETest {
             addTodo("B")
             assertTrue(top("B") < top("A"))
             compose.onNode(button(R.string.mark_done, "B")).performClick()
-            // 猶予期間が無いので、待たずに完了済みの位置（下）へ移る
+            // 猶予期間が無いので、待たずに完了済の位置（下）へ移る
             compose.waitUntil(2_000) { top("B") > top("A") }
         }
     }

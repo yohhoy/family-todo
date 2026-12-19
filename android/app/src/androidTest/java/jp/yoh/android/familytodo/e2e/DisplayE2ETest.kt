@@ -217,7 +217,7 @@ class DisplayE2ETest {
         return familyId
     }
 
-    /** 期限日・割当者・重要の付いた TODO、完了済み、2つ目のカテゴリを用意する */
+    /** 期限日・割当者・重要の付いた TODO、完了済、2つ目のカテゴリを用意する */
     private fun AppDriver.prepareTodos() {
         val familyId = signInAndCreateFamily()
         val categoryId = Backend.list("families/$familyId/categories").keys.single()

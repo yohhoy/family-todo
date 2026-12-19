@@ -111,7 +111,7 @@ class SyncEngine(
         val cursor = state.cursor
         val needFull = forceFull || cursor == null || state.needsFullFetch(now)
         if (!needFull && changedAt != null && changedAt == state.changedAt) {
-            // 2. 変更なし。メンバーだけ反映し、日付の変わり目の処理（完了済みの非表示）は描画側で行う
+            // 2. 変更なし。メンバーだけ反映し、日付の変わり目の処理（完了済の非表示）は描画側で行う
             store.update { it.unchanged(memberUids, memberNames, now) }
             ensureTopic(familyId)
             return SyncResult.Ok(changed = false)

@@ -99,7 +99,7 @@ class FamilyTodoE2ETest {
             compose.onNode(button(R.string.important_off, "Buy milk")).performClick()
             compose.waitUntil(5_000) { exists(button(R.string.mark_undone, "Wash car")) && exists(button(R.string.important_on, "Buy milk")) }
             assertTrue(top("Pay rent") < top("Wash car") && top("Wash car") < top("Buy milk"))
-            // 過ぎると、重要は上へ、完了済みは下へ移る
+            // 過ぎると、重要は上へ、完了済は下へ移る
             compose.waitUntil(15_000) { top("Buy milk") < top("Pay rent") && top("Pay rent") < top("Wash car") }
             // サーバーには、完了と完了時刻、重要が書かれている
             Backend.await(what = "完了の書き込み") {

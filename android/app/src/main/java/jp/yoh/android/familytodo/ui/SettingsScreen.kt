@@ -236,7 +236,7 @@ private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit
     )
 }
 
-/** 削除時は、中の TODO（完了済みを含む）を移すカテゴリを選ばせる（設計書6章） */
+/** 削除時は、中の TODO（完了済を含む）を移すカテゴリを選ばせる（設計書6章） */
 @Composable
 private fun DeleteCategoryDialog(target: Category, destinations: List<Category>, onDone: (String?) -> Unit) {
     var dest by rememberSaveable { mutableStateOf(destinations.firstOrNull()?.id) }

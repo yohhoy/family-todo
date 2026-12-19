@@ -65,7 +65,7 @@ class ScreenshotTour {
             refresh(untilShown = MILK)
             shot("03_list_all")
 
-            // 完了は猶予期間のあいだその場に残り、過ぎると下の完了済みへ移る
+            // 完了は猶予期間のあいだその場に残り、過ぎると下の完了済へ移る
             compose.onNode(button(R.string.mark_done, PAPER)).performClick()
             compose.waitUntil(5_000) { exists(button(R.string.mark_undone, PAPER)) }
             shot("04_list_grace")
@@ -170,7 +170,7 @@ class ScreenshotTour {
 
     /**
      * パパが参加し、いろいろな状態の TODO を登録する。
-     * 期限切れ・今日・先の期限、重要、担当者あり、完了済みを含める
+     * 期限切れ・今日・先の期限、重要、担当者あり、完了済を含める
      */
     private fun seedFamily(familyId: String) {
         val mama = app.appUser()

@@ -68,7 +68,7 @@ object Ordering {
                 if (g != null) Keyed(t, g.sortDone, g.sortImportant, g.sortDoneAt) else Keyed(t, t.done, t.important, t.doneAt)
             }
             .filter { k ->
-                // 完了済みは、完了した日のうちだけ出す（設計書6章）
+                // 完了済は、完了した日のうちだけ出す（設計書6章）
                 val shownBySort = !k.done || (k.doneAt ?: Long.MAX_VALUE) >= startOfToday
                 val shownNow = !k.todo.done || (k.todo.doneAt ?: Long.MAX_VALUE) >= startOfToday
                 shownBySort || shownNow
