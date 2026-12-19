@@ -55,7 +55,7 @@ class ScreenshotTour {
             compose.onNode(button(R.string.mark_done, PAPER)).performClick()
             compose.waitUntil(5_000) { exists(button(R.string.mark_undone, PAPER)) }
             shot("04_list_grace")
-            compose.waitUntil(15_000) { top(PAPER) > top(MILK) }
+            compose.waitUntil(15_000) { top(PAPER) > top(GARBAGE) } // 未完了の最後の行より下
             shot("05_list_done_moved")
 
             compose.onNode(tab(s(R.string.target_mine))).performClick()
@@ -135,7 +135,7 @@ class ScreenshotTour {
         add("t3", GYM, "school", 3.0) { important = true; assignee = mama.uid }
         add("t4", PAPER, "shop", 4.0)
         add("t5", PRINT, "school", 5.0) { due = today.plusDays(3); assignee = papa.uid }
-        add("t6", "粗大ごみの申し込み", default, 6.0) { due = today.plusDays(7) }
+        add("t6", GARBAGE, default, 6.0) { due = today.plusDays(7) }
         add("t7", BATTERY, "shop", 7.0) { done = true }
     }
 
@@ -161,6 +161,7 @@ class ScreenshotTour {
         const val GYM = "体操服を持たせる"
         const val PAPER = "トイレットペーパー"
         const val PRINT = "プリントに記名"
+        const val GARBAGE = "粗大ごみの申し込み"
         const val BATTERY = "電池を買う"
     }
 }
