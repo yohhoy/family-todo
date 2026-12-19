@@ -1,0 +1,9 @@
+# 改行コードを OS や core.autocrlf の設定に左右されないようにする（CRLF の .sh は動かない）
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary

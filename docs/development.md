@@ -4,15 +4,54 @@
 
 ## 必要な環境
 
-| 必要なもの | 使う場面 | 設定 |
+| 必要なもの | 使う場面 | 補足 |
 |---|---|---|
-| JDK | Gradle、Firebase エミュレータ | Android Studio 同梱の JDK を使う。`export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` と `export PATH="$JAVA_HOME/bin:$PATH"` |
-| Android SDK | Gradle | `android/local.properties` に `sdk.dir` が無ければ `export ANDROID_HOME="$HOME/Library/Android/sdk"` |
+| JDK | Gradle、Firebase エミュレータ | Android Studio 同梱のものを使う。場所を `JAVA_HOME` に設定する |
+| Android SDK | Gradle、E2E | `android/local.properties` に `sdk.dir` が無ければ、場所を `ANDROID_HOME` に設定する |
 | Node.js | `worker/`、`firebase/` | それぞれのフォルダで `npm install` |
+| Python 3 | `scripts/` | `python3` という名前で実行できること |
+| GNU の `timeout` | `scripts/e2e.sh`、`scripts/screenshots.sh` | macOS では `brew install coreutils` で入れる |
 | API 37 の Android エミュレータ | E2E、動作確認 | AVD 名は `familytodo_api37` |
 
-うまく動かないとき、よくある原因は次の2つ。
-- Firebase エミュレータが `java -version` で失敗する: `JAVA_HOME` が無い（macOS の `/usr/bin/java` は `JAVA_HOME` を見る）。`scripts/` のスクリプトは自分で補い、Claude Code には `.claude/settings.json` の `env` で渡している。自分のターミナルで直接実行するときは、上の `export` が要る
+### OS ごとの対応範囲
+
+| やること | macOS | Windows |
+|---|---|---|
+| Android Studio での編集とビルド | できる | できる見込み（未確認） |
+| Android 単体、Worker 単体を個別のコマンドで動かす | できる | できる見込み（未確認）。`./gradlew` は PowerShell では `.\gradlew.bat` と読み替える |
+| `scripts/`（`check.sh`、E2E、スクリーンショット） | できる | 未対応。macOS で行う |
+| `firebase/` の `npm test`、`worker/` の `test:emulator` と `dev:emulator` | できる | 未対応（コマンドが sh の書き方に頼っている）。macOS で行う |
+
+### 場所の設定
+
+どちらも、標準の場所にインストールしたときの値。
+
+macOS（`~/.zshrc` など）:
+
+```
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export PATH="$JAVA_HOME/bin:$PATH"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+```
+
+Windows（PowerShell。ユーザーの環境変数に保存され、新しく開いたターミナルから効く）:
+
+```
+[Environment]::SetEnvironmentVariable("JAVA_HOME", "C:\Program Files\Android\Android Studio\jbr", "User")
+[Environment]::SetEnvironmentVariable("ANDROID_HOME", "$env:LOCALAPPDATA\Android\Sdk", "User")
+```
+
+`scripts/` のスクリプトは、どちらも指定が無ければ macOS の既定値を使う。
+
+Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/settings.json` の `env` に書く。場所は OS で違うので、リポジトリの `.claude/settings.json` には書かない。`.claude/settings.local.json` は新しい worktree に引き継がれないので使わない。
+
+```
+"env": { "JAVA_HOME": "/Applications/Android Studio.app/Contents/jbr/Contents/Home" }
+```
+
+### うまく動かないとき
+
+- Firebase エミュレータが `java -version` で失敗する: `JAVA_HOME` が無い（macOS の `/usr/bin/java` は `JAVA_HOME` を見る）
 - Gradle が「SDK location not found」で止まる: `ANDROID_HOME` も `local.properties` も無い
 
 ## テストの実行
@@ -28,7 +67,7 @@
 
 `full`、`e2e`、`all`、`scripts/e2e.sh`、`scripts/screenshots.sh` は、エミュレータを取り合わないよう、この PC で同時に1つしか動かない（worktree が違っても同じ）。
 - 使用中なら、使っている処理を表示して終わる（終了コード 75）。最初の引数か段階のあとに `--wait` を付けると、空くまで待つ
-- 実行中は Mac の自動スリープを防ぐ。ふたを閉じたときのスリープは防げない
+- 実行中は自動スリープを防ぐ（macOS のみ）。ふたを閉じたときのスリープは防げない
 - E2E は20分で終わらなければ失敗にする。`FAMILY_TODO_E2E_TIMEOUT=40m` のように変えられる
 
 下のコマンドを直接使うときはロックがかからない。エミュレータを使うものは `scripts/test_lock.py --wait -- <コマンド>` で包む。
