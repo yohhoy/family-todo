@@ -6,11 +6,13 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -82,6 +84,7 @@ class WidgetE2ETest {
     fun tearDown() {
         if (!BuildConfig.USE_FIREBASE_EMULATORS) return
         app.goOnline()
+        app.setFontScale(1f)
         host?.deleteHost()
     }
 
@@ -296,6 +299,53 @@ class WidgetE2ETest {
         }
     }
 
+    /** 文字を最大（2倍）にしても、ウィジェットの文字が欠けず、題名と星が見える */
+    @Test
+    fun largestFontDoesNotCutTheWidget() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val today = LocalDate.now()
+            Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "牛乳を買う", dueDate = today.toString(), assigneeUid = uid())
+            refresh(untilShown = "牛乳を買う")
+            setFontScale(2f)
+            var scale = 1f
+            compose.waitUntil(10_000) {
+                compose.activityRule.scenario.onActivity { scale = it.resources.configuration.fontScale }
+                scale == 2f
+            }
+            place(ViewTarget.All)
+            find(By.desc(s(R.string.important_off)))
+            assertEquals("欠けているもの", emptyList<String>(), cutViews(titles = setOf("牛乳を買う", s(R.string.target_all))))
+        }
+    }
+
+    /** ウィジェットの中で欠けている文字と画像。題名と見出し（titles）は「…」で省略してよいが、2文字分の幅は要る */
+    private fun cutViews(titles: Set<String>): List<String> {
+        val found = mutableListOf<String>()
+        compose.activityRule.scenario.onActivity {
+            for (v in allViews(widget)) {
+                if (!v.isShown) continue
+                val visible = Rect()
+                val shown = v.getLocalVisibleRect(visible)
+                val whole = shown && visible.width() >= v.width - 1 && visible.height() >= v.height - 1
+                if (v is TextView && v.text.isNotEmpty()) {
+                    val needed = v.paint.measureText(v.text.toString())
+                    val width = v.width - v.totalPaddingLeft - v.totalPaddingRight
+                    val height = v.height - v.totalPaddingTop - v.totalPaddingBottom
+                    val lineHeight = v.layout?.getLineBottom(0) ?: 0
+                    val cut = if (v.text.toString() in titles) width < minOf(needed, v.textSize * 2) else needed > width + 1
+                    if (!whole || cut || lineHeight > height + 1) {
+                        found += "「${v.text}」（枠 $width x $height、文字 $needed x $lineHeight、見えている範囲 $visible）"
+                    }
+                } else if (v is ImageView && v.contentDescription != null && !whole) {
+                    found += "${v.contentDescription}（${v.width} x ${v.height}、見えている範囲 $visible）"
+                }
+            }
+        }
+        return found
+    }
+
     /** 置くときに表示対象を選ぶ。選ばずに閉じたら置かない（設計書5章） */
     @Test
     fun choosesTheTargetWhenPlaced() {
@@ -387,13 +437,14 @@ class WidgetE2ETest {
 
     /** ウィジェットの中の、文字が text の TextView */
     private fun widgetText(text: String): TextView {
-        fun all(v: View): Sequence<View> = sequence {
-            yield(v)
-            if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
-        }
         var found: TextView? = null
-        compose.activityRule.scenario.onActivity { found = all(widget).filterIsInstance<TextView>().firstOrNull { it.text.toString() == text } }
+        compose.activityRule.scenario.onActivity { found = allViews(widget).filterIsInstance<TextView>().firstOrNull { it.text.toString() == text } }
         return found ?: throw AssertionError("ウィジェットに「$text」がない")
+    }
+
+    private fun allViews(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(allViews(v.getChildAt(i)))
     }
 
     private fun AppDriver.addSchoolCategory(familyId: String) {

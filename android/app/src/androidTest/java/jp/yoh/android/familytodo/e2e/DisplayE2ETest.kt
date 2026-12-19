@@ -49,7 +49,7 @@ class DisplayE2ETest {
 
     @After
     fun restoreDevice() {
-        setFontScale(1f)
+        app.setFontScale(1f)
         app.device.setOrientationNatural()
         app.device.unfreezeRotation()
     }
@@ -223,10 +223,6 @@ class DisplayE2ETest {
     private fun rotate() {
         app.device.setOrientationLandscape()
         compose.waitUntil(10_000) { activityConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE }
-    }
-
-    private fun setFontScale(scale: Float) {
-        app.device.executeShellCommand("settings put system font_scale $scale")
     }
 
     private fun activityConfiguration(): Configuration {

@@ -3,9 +3,12 @@ package jp.yoh.android.familytodo.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.util.Log
+import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -197,6 +200,12 @@ private fun Header(context: Context, appWidgetId: Int, state: LocalState, target
     }
 }
 
+/** 割当者の印の大きさ。大きな文字の設定でも頭文字が欠けないよう、文字に合わせて広げる */
+private fun badgeSize(context: Context): Dp {
+    val metrics = context.resources.displayMetrics
+    return (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 22f, metrics) / metrics.density).dp.coerceAtLeast(22.dp)
+}
+
 /** 1行: チェックボックス、タイトル、期限日、割当者の頭文字、星。行（チェックと星以外）のタップで編集シート */
 @Composable
 private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: LocalDate, target: ViewTarget) {
@@ -235,8 +244,9 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
             Text(formatDue(due, today), style = TextStyle(color = color, fontSize = 12.sp), modifier = GlanceModifier.padding(horizontal = 4.dp))
         }
         initialOf(state, t.assigneeUid)?.let { initial ->
+            val badge = badgeSize(context)
             Box(
-                GlanceModifier.size(22.dp).cornerRadius(11.dp).background(GlanceTheme.colors.secondaryContainer),
+                GlanceModifier.size(badge).cornerRadius(badge / 2).background(GlanceTheme.colors.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(initial, style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 11.sp))

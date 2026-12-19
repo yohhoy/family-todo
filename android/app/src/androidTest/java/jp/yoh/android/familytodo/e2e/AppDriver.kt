@@ -126,6 +126,11 @@ class AppDriver(private val compose: ComposeTestRule) {
         compose.waitForIdle()
     }
 
+    /** 端末の文字サイズの設定。画面は作り直される。終わったら 1 に戻す */
+    fun setFontScale(scale: Float) {
+        device.executeShellCommand("settings put system font_scale $scale")
+    }
+
     // ----- 通信とトースト -----
 
     /** オフラインにする（端末の接続と、Firestore の通信の両方） */
