@@ -79,11 +79,12 @@ class RandomSyncTest {
             Log.i(TAG, "seed=$seed ${problem ?: "OK"} (${System.currentTimeMillis() - started}ms, ${log.size} steps)")
             if (problem != null) {
                 failures += "seed=$seed: $problem\n  " + log.joinToString("\n  ")
+                // 途中で止められても操作列が残るよう、すぐに出す
+                failures.last().lines().forEach { Log.e(TAG, it) }
                 if (failures.size >= 3) break
             }
         }
         if (failures.isNotEmpty()) {
-            failures.forEach { f -> f.lines().forEach { Log.e(TAG, it) } }
             throw AssertionError(failures.joinToString("\n"))
         }
     }
