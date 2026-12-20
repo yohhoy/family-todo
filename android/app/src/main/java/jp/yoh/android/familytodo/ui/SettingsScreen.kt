@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +29,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +69,7 @@ private val CategorySaver = Saver<Category?, String>(
 )
 
 /**
- * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、ウィジェットの透過度、招待コード）。
+ * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、ウィジェットの透過度、日付の表示、招待コード）。
  */
 @Composable
 fun SettingsScreen(vm: AppViewModel, state: LocalState, busy: Boolean, invite: Invite?, snackbar: SnackbarHostState, onBack: () -> Unit) {
@@ -172,6 +174,7 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
             saved = state.settings.widgetTransparency, max = Limits.MAX_WIDGET_TRANSPARENCY, step = Limits.WIDGET_TRANSPARENCY_STEP,
             onChange = vm::setWidgetTransparency,
         )
+        SettingSwitch(R.string.relative_days, R.string.relative_days_lead, state.settings.relativeDays, vm::setRelativeDays)
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = vm::issueInvite, enabled = !busy) { Text(stringResource(R.string.invite)) }
         invite?.let { inv ->
@@ -188,6 +191,21 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** オンとオフを切り替える行。押すのは行全体（読み上げで名前のない部品を作らない） */
+@Composable
+private fun SettingSwitch(@StringRes label: Int, @StringRes lead: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(stringResource(label))
+            Text(stringResource(lead), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

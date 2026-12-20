@@ -172,7 +172,7 @@ fun HistoryScreen(
     BackScaffold(stringResource(R.string.history), onBack, snackbar, actions = { RefreshButton(refreshing, onRefresh) }) { mod ->
         LazyColumn(mod.fillMaxSize()) {
             items(pager.items, key = { it.id }) { t ->
-                val doneDay = t.doneAt?.let { stringResource(R.string.history_done_at, formatDoneDay(it, today)) }
+                val doneDay = t.doneAt?.let { stringResource(R.string.history_done_at, formatDoneDay(it, today, state.settings.relativeDays)) }
                 // カテゴリ名が長くて省略されても完了日は見えるよう、完了日を先に出す
                 TodoRowFrame(
                     t.copy(done = !pager.isUndoing(t.id)), state, today,

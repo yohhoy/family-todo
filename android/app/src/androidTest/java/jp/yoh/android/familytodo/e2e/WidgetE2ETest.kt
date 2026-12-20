@@ -252,7 +252,7 @@ class WidgetE2ETest {
                     }
                 }
                 find(By.text("Wash car"))
-                assertFalse(isRed(widgetText(formatDue(due.toString(), due)).currentTextColor))
+                assertFalse(isRed(widgetText(formatDue(due.toString(), due, relative = true)).currentTextColor))
 
                 widgets.awaitDrawingFinished() // 夜中と同じように、描画の処理が残っていない状態から始める
                 TimeZone.setDefault(zoneWhereTimeIs(hour = 25))
@@ -262,7 +262,7 @@ class WidgetE2ETest {
 
                 assertTrue("前日の完了が残っている", device.wait(Until.gone(By.text("Wash car")), WAIT_MS))
                 find(By.text("Pay rent"))
-                assertTrue("期限切れが赤くない", isRed(widgetText(formatDue(due.toString(), today)).currentTextColor))
+                assertTrue("期限切れが赤くない", isRed(widgetText(formatDue(due.toString(), today, relative = true)).currentTextColor))
             }
         } finally {
             TimeZone.setDefault(zone)

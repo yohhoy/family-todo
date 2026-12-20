@@ -59,14 +59,14 @@ class FieldsCategoriesMembersE2ETest {
             Backend.await(what = "割当者と期限日の保存") {
                 todo(familyId, "Milk")?.takeIf { it["assigneeUid"] == uid && it["dueDate"] == today.toString() }
             }
-            compose.waitUntil(5_000) { exists(row("Milk") and hasText(formatDue(today.toString(), today))) }
+            compose.waitUntil(5_000) { exists(row("Milk") and hasText(formatDue(today.toString(), today, relative = true))) }
 
             openEditSheet("Milk")
             compose.onNodeWithText("ママ").performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.assignee_none))) }
             compose.onNodeWithText(s(R.string.assignee_none)).performClick()
             // 行にも同じ日付があるので、最後に描かれたシートのチップを押す
-            compose.onAllNodesWithText(formatDue(today.toString(), today)).onLast().performClick()
+            compose.onAllNodesWithText(formatDue(today.toString(), today, relative = true)).onLast().performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.clear))) }
             compose.onNodeWithText(s(R.string.clear)).performClick()
             closeSheet()

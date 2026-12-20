@@ -253,6 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeNickname(name: String) = op { repo.changeNickname(name) }
     fun setGraceSeconds(seconds: Int) = op { repo.setGraceSeconds(seconds) }
     fun setWidgetTransparency(percent: Int) = op { repo.setWidgetTransparency(percent) }
+    fun setRelativeDays(on: Boolean) = op { repo.setRelativeDays(on) }
 
     /** カテゴリの削除は Workers が行う（設計書12章）。途中で止まったものも同じ呼び出しで再開する */
     fun deleteCategory(id: String, moveTo: String) = runBusy {

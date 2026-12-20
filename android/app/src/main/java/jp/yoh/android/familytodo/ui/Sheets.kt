@@ -159,7 +159,7 @@ fun AddTodoSheet(
             ChipRow {
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }
-                DueChip(due, today) { due = it }
+                DueChip(due, today, state.settings.relativeDays) { due = it }
             }
             Spacer(Modifier.height(8.dp))
             Button(onClick = ::submit, enabled = title.isNotBlank() && categoryId != null, modifier = Modifier.fillMaxWidth()) {
@@ -249,7 +249,7 @@ fun EditTodoSheet(
             ChipRow {
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }
-                DueChip(due, today) { due = it }
+                DueChip(due, today, state.settings.relativeDays) { due = it }
                 FilterChip(
                     selected = important,
                     onClick = { important = !important },
@@ -328,11 +328,11 @@ fun AssigneeChip(state: LocalState, selectedUid: String?, onSelect: (String?) ->
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DueChip(due: String?, today: LocalDate, onSelect: (String?) -> Unit) {
+fun DueChip(due: String?, today: LocalDate, relativeDays: Boolean, onSelect: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     AssistChip(
         onClick = { open = true },
-        label = { Text(due?.let { formatDue(it, today) } ?: stringResource(R.string.due_none)) },
+        label = { Text(due?.let { formatDue(it, today, relativeDays) } ?: stringResource(R.string.due_none)) },
     )
     if (open) {
         // DatePicker は UTC の0時をミリ秒で扱う

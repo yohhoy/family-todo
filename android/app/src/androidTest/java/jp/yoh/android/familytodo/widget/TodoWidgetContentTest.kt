@@ -75,6 +75,19 @@ class TodoWidgetContentTest {
         onAllNodes(hasText("買い物")).assertCountEquals(1)
     }
 
+    /** 期限日は昨日・今日・明日と出し、設定をオフにすると日付で出す（設計書7章） */
+    @Test
+    fun dueDateFollowsTheRelativeDaysSetting() {
+        check(state) {
+            onNode(hasTextEqualTo("昨日")).assertExists()
+            onAllNodes(hasTextEqualTo("12/17")).assertCountEquals(0)
+        }
+        check(state.copy(settings = state.settings.copy(relativeDays = false))) {
+            onNode(hasTextEqualTo("12/17")).assertExists()
+            onAllNodes(hasTextEqualTo("昨日")).assertCountEquals(0)
+        }
+    }
+
     @Test
     fun eachWidgetShowsItsOwnTarget() = check(state, appWidgetId = 7) {
         onNode(hasTextEqualTo("学校")).assertExists()

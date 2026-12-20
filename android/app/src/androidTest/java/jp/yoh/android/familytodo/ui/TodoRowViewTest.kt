@@ -72,7 +72,7 @@ class TodoRowViewTest {
     private fun dueColor(due: String, done: Boolean = false, dark: Boolean): Int {
         show(TodoItem(id = "t", categoryId = "c", title = "牛乳", dueDate = due, done = done), dark)
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(formatDue(due, today), useUnmergedTree = true)
+        compose.onNodeWithText(formatDue(due, today, relative = true), useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single().layoutInput.style.color.toArgb()
     }

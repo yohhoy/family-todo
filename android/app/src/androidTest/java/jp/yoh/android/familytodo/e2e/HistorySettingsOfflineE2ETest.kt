@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
@@ -85,10 +86,10 @@ class HistorySettingsOfflineE2ETest {
             tapRefresh()
             compose.waitUntil(15_000) { exists(hasText(long)) }
             assertFalse("削除したもの", exists(hasText("Old task")))
-            val doneDay = s(R.string.history_done_at, formatDue(today.toString(), today))
+            val doneDay = s(R.string.history_done_at, formatDue(today.toString(), today, relative = true))
             assertTrue("完了した日付", exists(hasText(doneDay, substring = true)))
             assertTrue("前からあるものも残る", exists(hasText("Wash car")))
-            assertTrue("期限日", exists(hasText(formatDue(due.toString(), today))))
+            assertTrue("期限日", exists(hasText(formatDue(due.toString(), today, relative = true))))
             assertTrue("割当者", exists(hasText("P")))
             assertTrue("重要", exists(hasContentDescription(s(R.string.important))))
             val layouts = mutableListOf<TextLayoutResult>()
@@ -103,7 +104,7 @@ class HistorySettingsOfflineE2ETest {
         }
     }
 
-    /** ニックネームの変更は家族のドキュメントに書かれ、猶予期間を0秒にすると完了がすぐ移る（設計書3章・6章） */
+    /** ニックネームの変更は家族のドキュメントに書かれ、猶予期間を0秒にすると完了がすぐ移る。日付の表示の切り替えは端末に保存する（設計書3章・6章） */
     @Test
     fun nicknameAndGraceSettings() {
         with(app) {
@@ -122,6 +123,9 @@ class HistorySettingsOfflineE2ETest {
             setSlider(s(R.string.grace_seconds, Limits.MAX_GRACE_SECONDS), 0f)
             compose.waitUntil(5_000) { exists(hasText(s(R.string.grace_seconds, 0))) }
             compose.waitUntil(5_000) { runBlocking { context.graph.store.current().settings.graceSeconds } == 0 }
+
+            compose.onNodeWithText(s(R.string.relative_days)).performScrollTo().performClick()
+            compose.waitUntil(5_000) { runBlocking { !context.graph.store.current().settings.relativeDays } }
 
             compose.onNodeWithContentDescription(s(R.string.back)).performClick()
             addTodo("A")

@@ -91,6 +91,8 @@
     <string name="grace_lead">完了や重要を押したあと、この秒数は行が動かず、もう一度押せばすぐ戻せます。過ぎると行が移動し、家族に通知します。</string>
     <string name="widget_transparency">ウィジェットの背景の透過度: %1$d%%</string>
     <string name="widget_transparency_lead">すべてのウィジェットに使います。壁紙によっては文字が読みにくくなります。</string>
+    <string name="relative_days">昨日・今日・明日と表示</string>
+    <string name="relative_days_lead">オフにすると、「12/18」のような日付で表示します。ウィジェットにも使います。</string>
     <string name="invite">招待コードを発行</string>
     <string name="invite_code">招待コード: %1$s</string>
     <string name="invite_expires">%1$s まで有効。1回だけ使えます。</string>

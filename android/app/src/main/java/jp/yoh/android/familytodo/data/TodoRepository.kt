@@ -309,6 +309,12 @@ class TodoRepository(
         Widgets.updateAll(context)
     }
 
+    /** 昨日・今日・明日の日付を言葉で出すか（設計書7章）。ウィジェットの期限日にも使う */
+    suspend fun setRelativeDays(on: Boolean) {
+        store.update { it.copy(settings = it.settings.copy(relativeDays = on)) }
+        Widgets.updateAll(context)
+    }
+
     suspend fun removeWidgets(appWidgetIds: IntArray) {
         store.update { it.copy(settings = it.settings.copy(widgetTargets = it.settings.widgetTargets - appWidgetIds.toSet())) }
     }

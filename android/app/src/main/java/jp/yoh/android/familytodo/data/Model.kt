@@ -112,6 +112,8 @@ data class DeviceSettings(
     val widgetTargets: Map<Int, ViewTarget> = emptyMap(),
     /** ウィジェットの背景の透過度（%）。0 は透かさない。すべてのウィジェットで共通（設計書5章） */
     val widgetTransparency: Int = 0,
+    /** 昨日・今日・明日の日付を、その言葉で出す（設計書7章） */
+    val relativeDays: Boolean = true,
 ) {
     /** ウィジェットの表示対象 */
     fun widgetTarget(appWidgetId: Int): ViewTarget = widgetTargets[appWidgetId] ?: ViewTarget.DEFAULT

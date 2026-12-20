@@ -98,18 +98,23 @@ fun targetName(context: Context, state: LocalState, target: ViewTarget): String 
     is ViewTarget.OfCategory -> state.categories[target.categoryId]?.name ?: targetName(context, state, ViewTarget.DEFAULT)
 }
 
-/** "2026-12-18" → "12/18"（今年でなければ年も付ける） */
-fun formatDue(due: String, today: LocalDate): String {
+/** "2026-12-18" → "12/18"（今年でなければ年も付ける）。[relative] なら、昨日・今日・明日はその言葉にする（設計書7章） */
+fun formatDue(due: String, today: LocalDate, relative: Boolean): String {
     val d = runCatching { LocalDate.parse(due) }.getOrNull() ?: return due
-    return formatDay(d, today)
+    return formatDay(d, today, relative)
 }
 
 /** 日時を、日付だけの形で（履歴の完了日） */
-internal fun formatDoneDay(ms: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String =
-    formatDay(Instant.ofEpochMilli(ms).atZone(zone).toLocalDate(), today)
+internal fun formatDoneDay(ms: Long, today: LocalDate, relative: Boolean, zone: ZoneId = ZoneId.systemDefault()): String =
+    formatDay(Instant.ofEpochMilli(ms).atZone(zone).toLocalDate(), today, relative)
 
-private fun formatDay(d: LocalDate, today: LocalDate): String =
-    if (d.year == today.year) "${d.monthValue}/${d.dayOfMonth}" else "${d.year}/${d.monthValue}/${d.dayOfMonth}"
+private fun formatDay(d: LocalDate, today: LocalDate, relative: Boolean): String = when {
+    relative && d == today.minusDays(1) -> "昨日"
+    relative && d == today -> "今日"
+    relative && d == today.plusDays(1) -> "明日"
+    d.year == today.year -> "${d.monthValue}/${d.dayOfMonth}"
+    else -> "${d.year}/${d.monthValue}/${d.dayOfMonth}"
+}
 
 /** 割当者の頭文字（ニックネームの1文字目）。退出したメンバーは「?」 */
 fun initialOf(state: LocalState, uid: String?): String? {
@@ -177,7 +182,7 @@ internal fun TodoRowFrame(
         }
         todo.dueDate?.let { due ->
             Text(
-                formatDue(due, today),
+                formatDue(due, today, state.settings.relativeDays),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (todo.done) gray else dueColor(Ordering.dueStatus(due, today)),
                 modifier = Modifier.padding(horizontal = 4.dp),

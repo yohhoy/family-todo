@@ -272,7 +272,11 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
                 status == DueStatus.TODAY -> ColorProvider(day = AppColors.DueTodayLight, night = AppColors.DueTodayDark)
                 else -> colors.onSurfaceVariant
             }
-            Text(formatDue(due, today), style = TextStyle(color = color, fontSize = 12.sp), modifier = GlanceModifier.padding(horizontal = 4.dp))
+            Text(
+                formatDue(due, today, state.settings.relativeDays),
+                style = TextStyle(color = color, fontSize = 12.sp),
+                modifier = GlanceModifier.padding(horizontal = 4.dp),
+            )
         }
         initialOf(state, t.assigneeUid)?.let { initial ->
             val badge = badgeSize(context)
