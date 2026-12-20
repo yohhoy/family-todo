@@ -1,6 +1,10 @@
 package jp.yoh.android.familytodo.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import jp.yoh.android.familytodo.R
@@ -245,6 +251,21 @@ private fun TodoList(
         dragging = cur.toMutableList().apply { add(to.index, removeAt(from.index)) }
     }
 
+    // 行が別のグループへ移ったときに、画面が行に付いていかないようにする（設計書6章）。
+    // 新しい並びで配置される前に伝える必要があるので、SideEffect で行う
+    val lastShown = remember { arrayOf(shown) }
+    SideEffect {
+        val old = lastShown[0]
+        if (old === shown) return@SideEffect
+        lastShown[0] = shown
+        if (dragging != null) return@SideEffect
+        val first = listState.firstVisibleItemIndex
+        val offset = listState.firstVisibleItemScrollOffset
+        anchorAfterMove(old, shown, first, atTop = first == 0 && offset == 0)?.let { listState.requestScrollToItem(it, offset) }
+    }
+    // 猶予期間が過ぎた行は、行き先を目で追えるようゆっくり動かす。ドラッグ中によける行は、指に遅れないよう速いままにする
+    val placement = if (dragging == null) tween<IntOffset>(MOVE_MS) else DRAG_PLACEMENT
+
     if (shown.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.empty_list), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -254,7 +275,12 @@ private fun TodoList(
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.fillMaxSize()) {
         items(shown, key = { it.todo.id }) { row ->
             val canDrag = dragEnabled && row.group.reorderable
-            ReorderableItem(reorderState, key = row.todo.id, enabled = canDrag) { isDragging ->
+            ReorderableItem(
+                reorderState,
+                key = row.todo.id,
+                enabled = canDrag,
+                animateItemModifier = Modifier.animateItem(placementSpec = placement),
+            ) { isDragging ->
                 val lift by animateFloatAsState(if (isDragging) 1f else 0f, label = "lift")
                 // 完了済の行はもともと薄いので、重ねて薄くなりすぎないよう、その分を割り引く
                 val dimmed = if (row.todo.done) DIMMED_ALPHA / DONE_ALPHA else DIMMED_ALPHA
@@ -307,7 +333,7 @@ private fun TodoList(
                     )
                 }
             }
-            HorizontalDivider()
+            HorizontalDivider(Modifier.animateItem(placementSpec = placement))
         }
     }
 }
@@ -316,6 +342,12 @@ private fun TodoList(
 private val LIFTED_ELEVATION = 8.dp
 private const val LIFTED_SCALE = 1.03f
 private const val DIMMED_ALPHA = 0.3f
+
+/** 行が別の位置へ移るときの長さ（設計書6章） */
+private const val MOVE_MS = 500
+
+/** ドラッグ中によける行の動き（animateItem の既定と同じ） */
+private val DRAG_PLACEMENT = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
 
 /** 離したあと、保存した順番が届くのを待つ上限 */
 private const val DROP_TIMEOUT_MS = 1_000L

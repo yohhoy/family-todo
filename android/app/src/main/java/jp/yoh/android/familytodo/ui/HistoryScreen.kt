@@ -1,6 +1,7 @@
 package jp.yoh.android.familytodo.ui
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -147,6 +148,10 @@ class HistoryPager(
     }
 }
 
+/** 未完了に戻した行が薄れて消える長さと、下の行が詰まる長さ */
+private const val FADE_OUT_MS = 200
+private const val CLOSE_UP_MS = 300
+
 /** 履歴（設計書3章）。完了済を新しい順に20件ずつ、完了日を付けて出す。チェックを外すと未完了に戻す（6章） */
 @Composable
 fun HistoryScreen(
@@ -172,17 +177,23 @@ fun HistoryScreen(
     BackScaffold(stringResource(R.string.history), onBack, snackbar, actions = { RefreshButton(refreshing, onRefresh) }) { mod ->
         LazyColumn(mod.fillMaxSize()) {
             items(pager.items, key = { it.id }) { t ->
+                // 未完了に戻した行は、その場で薄れて消え、そのあと下の行が詰まる（設計書6章）
+                val animated = Modifier.animateItem(
+                    placementSpec = tween(CLOSE_UP_MS, delayMillis = FADE_OUT_MS),
+                    fadeOutSpec = tween(FADE_OUT_MS),
+                )
                 val doneDay = t.doneAt?.let { stringResource(R.string.history_done_at, formatDoneDay(it, today, state.settings.relativeDays)) }
                 // カテゴリ名が長くて省略されても完了日は見えるよう、完了日を先に出す
                 TodoRowFrame(
                     t.copy(done = !pager.isUndoing(t.id)), state, today,
                     subtitle = listOfNotNull(doneDay, state.categories[t.categoryId]?.name).joinToString(" · "),
                     onToggleDone = { pager.toggle(t, state.settings.graceSeconds) },
+                    modifier = animated,
                 ) {
                     // 重要は表示だけで、ここでは変えられない。位置は一覧の星のボタンに合わせる
                     StarIcon(t.important, if (t.important) stringResource(R.string.important) else null, Modifier.padding(horizontal = 12.dp))
                 }
-                HorizontalDivider()
+                HorizontalDivider(animated)
             }
             item {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
