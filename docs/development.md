@@ -205,6 +205,8 @@ scripts/e2e.sh -Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android
 4. `cd android && ./gradlew installDebug -Pfamilytodo.useFirebaseEmulators=true -Pfamilytodo.workerBaseUrl=http://127.0.0.1:8787`
 5. ログイン画面のエミュレータ用の欄に `parent@example.com` を入れる。このアカウントは家族を作れる
 
+家族を作ったあと、`scripts/seed.sh` で動作確認用のダミーデータ（メンバー「パパ」と、期限切れ・今日・明日・年またぎ・履歴の完了などを含む24件）を入れられる。何度流しても件数は増えない。日付は実行した日からの相対なので、日が変わったら流し直す。接続先は 127.0.0.1:8080 の `demo-` プロジェクトだけ。`scripts/seed.sh --reset` で、下の2つ（Firestore と Auth）をまとめて消せる。
+
 エミュレータの中身は次で消せる。
 - Firestore: `curl -X DELETE "http://127.0.0.1:8080/emulator/v1/projects/demo-family-todo/databases/(default)/documents"`
 - Auth: `curl -X DELETE "http://127.0.0.1:9099/emulator/v1/projects/demo-family-todo/accounts"`
