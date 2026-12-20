@@ -67,7 +67,7 @@ class HistorySettingsOfflineE2ETest {
     fun refreshingHistoryShowsWhatTheFamilyCompleted() {
         with(app) {
             val familyId = signInAndCreateFamily(nickname = "ママ")
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val papa = addFamilyMember("Papa")
             Backend.addTodoAs(papa, familyId, categoryId, "old", "Wash car", done = true)
             openMenuItem(R.string.history)
@@ -111,7 +111,7 @@ class HistorySettingsOfflineE2ETest {
             val familyId = signInAndCreateFamily(nickname = "ママ")
             val uid = uid()
             openSettings()
-            compose.onNodeWithText(s(R.string.advanced)).performClick()
+            compose.onNodeWithText(s(R.string.advanced)).performScrollTo().performClick()
 
             compose.onNode(hasText(s(R.string.nickname)) and hasSetTextAction()).performTextReplacement("おかあさん")
             compose.onNodeWithText(s(R.string.save)).performClick()
@@ -180,10 +180,10 @@ class HistorySettingsOfflineE2ETest {
     fun renamingACategoryDeletedMeanwhileIsReported() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val defaultId = Backend.list("families/$familyId/categories").keys.single()
+            val defaultId = defaultCategoryId(familyId)
             val papa = addFamilyMember("パパ")
             runBlocking { context.graph.repo.setGraceSeconds(0) } // 猶予期間は確かめないので、送信後の突き合わせを待たせない
-            Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
+            Backend.addCategoryAs(papa, familyId, "school", "School", order = 0.5)
             tapRefresh()
             compose.waitUntil(30_000) { exists(tab("School")) }
 
@@ -203,7 +203,7 @@ class HistorySettingsOfflineE2ETest {
             goOnline()
             compose.waitUntil(60_000) { s(R.string.save_failed) in toasts }
             compose.waitUntil(5_000) { !exists(hasText("Music")) && !exists(hasText("School")) }
-            assertEquals(setOf(defaultId), Backend.list("families/$familyId/categories").keys)
+            assertEquals(null, Backend.get("families/$familyId/categories/school"))
         }
     }
 
@@ -263,7 +263,7 @@ class HistorySettingsOfflineE2ETest {
     fun historyLoadsMorePages() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val me = appUser()
             val count = AppViewModel.HISTORY_PAGE * 2 + 1
             for (i in 1..count) Backend.addTodoAs(me, familyId, categoryId, "done$i", "Done #$i.", done = true)

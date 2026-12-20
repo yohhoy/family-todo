@@ -154,7 +154,7 @@ class DisplayE2ETest {
     fun rotatingKeepsTheHistoryPosition() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val me = appUser()
             val count = AppViewModel.HISTORY_PAGE * 2
             for (i in 1..count) Backend.addTodoAs(me, familyId, categoryId, "done$i", "Done #$i.", done = true)
@@ -195,8 +195,8 @@ class DisplayE2ETest {
     private fun AppDriver.signInWithSchoolCategory(): String {
         val familyId = signInAndCreateFamily()
         val me = appUser()
-        Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
-        Backend.addCategoryAs(me, familyId, "home", "Home", order = 2.0)
+        Backend.addCategoryAs(me, familyId, "school", "School", order = 0.5)
+        Backend.addCategoryAs(me, familyId, "home", "Home", order = 0.6)
         tapRefresh()
         compose.waitUntil(30_000) { exists(tab("School")) && exists(tab("Home")) }
         return familyId
@@ -205,9 +205,9 @@ class DisplayE2ETest {
     /** 期限日・割当者・重要の付いた TODO、完了済、2つ目のカテゴリを用意する */
     private fun AppDriver.prepareTodos() {
         val familyId = signInAndCreateFamily()
-        val categoryId = Backend.list("families/$familyId/categories").keys.single()
+        val categoryId = defaultCategoryId(familyId)
         val me = appUser()
-        Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
+        Backend.addCategoryAs(me, familyId, "school", "School", order = 0.5)
         Backend.addTodoAs(
             me, familyId, categoryId, "milk", "Buy milk",
             important = true, dueDate = LocalDate.now().minusDays(1).toString(), assigneeUid = me.uid,

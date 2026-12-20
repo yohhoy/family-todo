@@ -92,7 +92,7 @@ class WidgetE2ETest {
     fun buttonsAndRowsWork() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val papa = addFamilyMember("パパ")
             place(ViewTarget.OfCategory(categoryId))
 
@@ -196,7 +196,7 @@ class WidgetE2ETest {
     fun refreshingOfflineShowsANoteAndRecovers() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             place(ViewTarget.OfCategory(categoryId))
             find(By.text(s(R.string.widget_empty)))
 
@@ -217,7 +217,7 @@ class WidgetE2ETest {
     fun notificationUpdatesTheWidget() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val papa = addFamilyMember("パパ")
             place(ViewTarget.OfCategory(categoryId))
             find(By.text(s(R.string.widget_empty)))
@@ -239,7 +239,7 @@ class WidgetE2ETest {
             TimeZone.setDefault(zoneWhereTimeIs(hour = 22))
             with(app) {
                 val familyId = signInAndCreateFamily()
-                val categoryId = Backend.list("families/$familyId/categories").keys.single()
+                val categoryId = defaultCategoryId(familyId)
                 val due = LocalDate.now()
                 place(ViewTarget.OfCategory(categoryId))
                 goOffline()
@@ -283,7 +283,7 @@ class WidgetE2ETest {
     fun fitsFromTheSmallestSizeToAllRows() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val titles = (1..10).map { "Task #$it." }
             titles.forEachIndexed { i, t -> Backend.addTodoAs(appUser(), familyId, categoryId, "t$i", t, order = i.toDouble()) }
             val density = context.resources.displayMetrics.density
@@ -308,7 +308,7 @@ class WidgetE2ETest {
     fun titleIsReadableAtTheSmallestWidth() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val due = LocalDate.now().toString()
             Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "牛乳を買う", dueDate = due, assigneeUid = uid())
             refresh(untilShown = "牛乳を買う")
@@ -323,7 +323,7 @@ class WidgetE2ETest {
     fun largestFontDoesNotCutTheWidget() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val today = LocalDate.now()
             Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "牛乳を買う", dueDate = today.toString(), assigneeUid = uid())
             refresh(untilShown = "牛乳を買う")
@@ -463,7 +463,7 @@ class WidgetE2ETest {
     }
 
     private fun AppDriver.addSchoolCategory(familyId: String) {
-        Backend.addCategoryAs(appUser(), familyId, "school", "School", order = 1.0)
+        Backend.addCategoryAs(appUser(), familyId, "school", "School", order = 0.5)
         tapRefresh()
         compose.waitUntil(30_000) { exists(tab("School")) }
     }

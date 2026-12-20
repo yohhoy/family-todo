@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import jp.yoh.android.familytodo.BuildConfig
@@ -130,14 +131,14 @@ class FamilyTodoE2ETest {
             val familyId = signInAndCreateFamily()
 
             openSettings()
-            compose.onNodeWithText(s(R.string.advanced)).performClick()
-            compose.onNodeWithText(s(R.string.invite)).performClick()
+            compose.onNodeWithText(s(R.string.advanced)).performScrollTo().performClick()
+            compose.onNodeWithText(s(R.string.invite)).performScrollTo().performClick()
             val code = textAfter(s(R.string.invite_code, ""))
 
             val papa = Backend.signUp("papa@example.com")
             val joined = Backend.worker("/join", papa, JSONObject().put("code", code).put("nickname", "パパ"))
             assertEquals(familyId, joined.getString("familyId"))
-            val categoryId = Backend.list("families/$familyId/categories").keys.first()
+            val categoryId = defaultCategoryId(familyId)
             Backend.addTodoAs(papa, familyId, categoryId, "papaTodo1", "Sign permission slip")
 
             device.pressBack()
@@ -157,8 +158,8 @@ class FamilyTodoE2ETest {
         with(app) {
             val familyId = signInAndCreateFamily()
             val defaultName = defaultCategoryName(familyId)
-            val defaultId = Backend.list("families/$familyId/categories").keys.single()
-            Backend.addCategoryAs(appUser(), familyId, "school", "School", order = 1.0)
+            val defaultId = defaultCategoryId(familyId)
+            Backend.addCategoryAs(appUser(), familyId, "school", "School", order = 0.5)
             Backend.addTodoAs(appUser(), familyId, defaultId, "note", "Notebook")
             refresh(untilShown = "Notebook")
 

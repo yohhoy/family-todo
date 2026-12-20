@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.services.storage.TestStorage
@@ -101,8 +102,8 @@ class ScreenshotTour {
 
             openSettings()
             shot("12_settings")
-            compose.onNodeWithText(s(R.string.advanced)).performClick()
-            compose.onNodeWithText(s(R.string.invite)).performClick()
+            compose.onNodeWithText(s(R.string.advanced)).performScrollTo().performClick()
+            compose.onNodeWithText(s(R.string.invite)).performScrollTo().performClick()
             textAfter(s(R.string.invite_code, ""))
             shot("13_settings_advanced")
             categoryDeleteButton(SCHOOL).performClick()
@@ -132,7 +133,7 @@ class ScreenshotTour {
             compose.waitUntil(5_000) { exists(row(MILK)) }
 
             val min = widgets.minSize
-            widgets.place(ViewTarget.OfCategory("shop"), min.width, min.height, background = WALLPAPER)
+            widgets.place(ViewTarget.OfCategory(defaultCategoryId(familyId)), min.width, min.height, background = WALLPAPER)
             widgets.find(By.text(SHAMPOO))
             shotWidget("16_widget_min")
 
@@ -155,7 +156,7 @@ class ScreenshotTour {
                 }
                 night
             }
-            widgets.place(ViewTarget.OfCategory("shop"), WIDE_DP, TALL_DP, background = WALLPAPER)
+            widgets.place(ViewTarget.OfCategory(defaultCategoryId(familyId)), WIDE_DP, TALL_DP, background = WALLPAPER)
             widgets.find(By.text(BATTERY))
             shotWidget("19_widget_dark")
         }
@@ -177,9 +178,9 @@ class ScreenshotTour {
         val code = Backend.worker("/invite", mama, JSONObject()).getString("code")
         val papa = Backend.signUp("papa@example.com")
         Backend.worker("/join", papa, JSONObject().put("code", code).put("nickname", "パパ"))
-        val default = Backend.list("families/$familyId/categories").keys.first()
-        Backend.addCategoryAs(papa, familyId, "shop", SHOP, order = 1.0)
-        Backend.addCategoryAs(papa, familyId, "school", SCHOOL, order = 2.0)
+        val categories = Backend.list("families/$familyId/categories").entries.associate { it.value["name"] as String to it.key }
+        val shop = categories.getValue(SHOP)
+        Backend.addCategoryAs(papa, familyId, "school", SCHOOL, order = 3.0)
 
         val today = LocalDate.now()
         fun add(id: String, title: String, category: String, order: Double, block: Todo.() -> Unit = {}) {
@@ -189,19 +190,19 @@ class ScreenshotTour {
                 important = t.important, dueDate = t.due?.toString(), assigneeUid = t.assignee, done = t.done, order = order,
             )
         }
-        add("t1", MILK, "shop", 1.0) { due = today; assignee = mama.uid }
+        add("t1", MILK, shop, 1.0) { due = today; assignee = mama.uid }
         add("t2", SHOES, "school", 2.0) { due = today.minusDays(1) }
         add("t3", GYM, "school", 3.0) { important = true; assignee = mama.uid }
-        add("t4", PAPER, "shop", 4.0)
+        add("t4", PAPER, shop, 4.0)
         add("t5", PRINT, "school", 5.0) { due = today.plusDays(3); assignee = papa.uid }
-        add("t6", GARBAGE, default, 6.0) { due = today.plusDays(7) }
-        add("t7", BATTERY, "shop", 7.0) { done = true }
-        add("t8", SHAMPOO, "shop", 8.0) { due = today.minusDays(1) }
-        add("t9", EGGS, "shop", 9.0) { important = true; assignee = papa.uid }
-        add("t10", TISSUE, "shop", 10.0) { due = today.plusDays(3); assignee = papa.uid }
-        add("t11", DETERGENT, "shop", 11.0) { due = today.plusDays(7) }
+        add("t6", GARBAGE, categories.getValue(HOUSEWORK), 6.0) { due = today.plusDays(7) }
+        add("t7", BATTERY, shop, 7.0) { done = true }
+        add("t8", SHAMPOO, shop, 8.0) { due = today.minusDays(1) }
+        add("t9", EGGS, shop, 9.0) { important = true; assignee = papa.uid }
+        add("t10", TISSUE, shop, 10.0) { due = today.plusDays(3); assignee = papa.uid }
+        add("t11", DETERGENT, shop, 11.0) { due = today.plusDays(7) }
         // 完了済の行で、星、期限日、割当者の印も薄くなることを見るため
-        add("t12", BREAD, "shop", 12.0) { important = true; due = today; assignee = mama.uid; done = true }
+        add("t12", BREAD, shop, 12.0) { important = true; due = today; assignee = mama.uid; done = true }
     }
 
     private class Todo(
@@ -222,7 +223,8 @@ class ScreenshotTour {
         val WALLPAPER = Color.rgb(0x7A, 0x93, 0x8C)
         const val WIDE_DP = 360f
         const val TALL_DP = 560f
-        const val SHOP = "🛒買い物"
+        const val SHOP = "🛒買物"
+        const val HOUSEWORK = "🏠家事"
         const val SCHOOL = "🏫学校"
         const val MILK = "牛乳を買う"
         const val SHOES = "上履きを洗う"

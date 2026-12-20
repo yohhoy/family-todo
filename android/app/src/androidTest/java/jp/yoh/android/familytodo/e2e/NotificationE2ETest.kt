@@ -38,7 +38,7 @@ class NotificationE2ETest {
     fun onlyNotificationsFromOtherDevicesFetch() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val papa = addFamilyMember("パパ")
             context.graph.cachedInstallationId = "my-device"
             // 家族を作ったときの取得が終わってから始める

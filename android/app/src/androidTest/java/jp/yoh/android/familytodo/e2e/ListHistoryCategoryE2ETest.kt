@@ -16,6 +16,7 @@ import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.graph
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,8 +47,8 @@ class ListHistoryCategoryE2ETest {
         with(app) {
             val familyId = signInAndCreateFamily()
             val me = appUser()
-            val defaultId = Backend.list("families/$familyId/categories").keys.first()
-            Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
+            val defaultId = defaultCategoryId(familyId)
+            Backend.addCategoryAs(me, familyId, "school", "School", order = 0.5)
             Backend.addTodoAs(me, familyId, defaultId, "b", "Banana", assigneeUid = me.uid, order = 1.0)
             Backend.addTodoAs(me, familyId, "school", "a", "Apple", assigneeUid = me.uid, order = 2.0)
             Backend.addTodoAs(me, familyId, defaultId, "c", "Cherry", assigneeUid = me.uid, order = 3.0)
@@ -86,10 +87,14 @@ class ListHistoryCategoryE2ETest {
         with(app) {
             val familyId = signInAndCreateFamily()
             val defaultName = defaultCategoryName(familyId)
-            val defaultId = Backend.list("families/$familyId/categories").keys.first()
+            val defaultId = defaultCategoryId(familyId)
             val me = appUser()
-            Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
+            Backend.addCategoryAs(me, familyId, "school", "School", order = 0.5)
             Backend.addTodoAs(me, familyId, "school", "note", "Notebook")
+            // 最後の1つを確かめるため、初めから入っているほかのカテゴリは先に消しておく
+            for (id in Backend.list("families/$familyId/categories").keys - setOf(defaultId, "school")) {
+                Backend.worker("/categories/delete", me, JSONObject().put("categoryId", id).put("moveToCategoryId", defaultId))
+            }
             tapRefresh()
             openTab("School")
             compose.waitUntil(5_000) { exists(row("Notebook")) }

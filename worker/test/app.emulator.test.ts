@@ -78,7 +78,7 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect(res.status).toBe(405);
   });
 
-  it("creates a family with the default category and users doc", async () => {
+  it("creates a family with the preset categories and users doc", async () => {
     const familyId = await createFamily();
     const family = await fs.get(`families/${familyId}`);
     expect(family?.data.memberUids).toEqual(["alice"]);
@@ -86,9 +86,12 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect(family?.data.changedAt).toBeInstanceOf(Date);
     expect((await fs.get("users/alice"))?.data.familyId).toBe(familyId);
     const cats = await fs.runQuery(`families/${familyId}`, { from: [{ collectionId: "categories" }] });
-    expect(cats.map((c) => c.data)).toEqual([
-      expect.objectContaining({ name: "未分類", order: 0, deleting: false, createdBy: "alice" }),
-    ]);
+    // ID はランダムで、返る順も決まらないので、order で並べてから比べる
+    expect(cats.map((c) => c.data).sort((a, b) => Number(a.order) - Number(b.order))).toEqual(
+      ["🛒買物", "🏠家事", "📌その他"].map((name, order): unknown =>
+        expect.objectContaining({ name, order, deleting: false, createdBy: "alice" }),
+      ),
+    );
   });
 
   it("allows only listed, verified Google accounts to create a family", async () => {
@@ -292,8 +295,8 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
       call("/categories/delete", "alice", { categoryId: initial, moveToCategoryId: "x" }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
-    // カテゴリは1つ残り、TODO はすべてそこにある
-    const rest = await fs.listIds(cats);
+    // 2つのうち1つだけが残り、TODO はすべてそこにある
+    const rest = (await fs.listIds(cats)).filter((id) => id === initial || id === "x");
     expect(rest).toHaveLength(1);
     const todos = await fs.runQuery(`families/${familyId}`, { from: [{ collectionId: "todos" }] });
     expect(todos.map((t) => t.data.categoryId)).toEqual([rest[0], rest[0]]);

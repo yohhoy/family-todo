@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -89,7 +90,7 @@ class WidgetTransparencyE2ETest {
     fun sliderAppliesToAllWidgets() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             runBlocking { context.graph.repo.setGraceSeconds(0) } // 追加の通知の作業を待たせない
             addTodo("Buy milk")
             val ids = listOf(widgets.place(ViewTarget.OfCategory(categoryId)), widgets.addHidden(ViewTarget.Mine))
@@ -98,7 +99,7 @@ class WidgetTransparencyE2ETest {
             openTab(defaultCategoryName(familyId)) // 置き場に替えたときに、選んだタブは失われている
             compose.waitUntil(5_000) { exists(row("Buy milk")) }
             openSettings()
-            compose.onNodeWithText(s(R.string.advanced)).performClick()
+            compose.onNodeWithText(s(R.string.advanced)).performScrollTo().performClick()
 
             widgets.awaitDrawingFinished() // 設定からの描き直しを確かめるため
             setSlider(s(R.string.widget_transparency, 0), 40f)

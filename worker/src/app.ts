@@ -18,7 +18,8 @@ export interface Deps {
   now(): Date;
 }
 
-export const DEFAULT_CATEGORY_NAME = "未分類";
+/** 家族を作ったときに入れるカテゴリ。この順に並べる（設計書6章） */
+export const PRESET_CATEGORY_NAMES = ["🛒買物", "🏠家事", "📌その他"];
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 /** カテゴリの削除で1回に移す TODO の数。Workers の呼び出し回数の上限に当たりにくいよう、まとめて移す */
 const MOVE_BATCH = 400;
@@ -132,7 +133,6 @@ async function createFamily(request: Request, deps: Deps): Promise<Response> {
   const body = await readJsonObject(request);
   const nickname = parseNickname(body.nickname);
   const familyId = newDocId();
-  const categoryId = newDocId();
   const { fs } = deps;
 
   await fs.runTransaction(async (tx) => {
@@ -143,17 +143,12 @@ async function createFamily(request: Request, deps: Deps): Promise<Response> {
         { memberUids: [user.uid], memberNames: { [user.uid]: nickname }, changedAt: SERVER_TIME },
         { mustNotExist: true },
       ),
-      fs.set(
-        `families/${familyId}/categories/${categoryId}`,
-        {
-          name: DEFAULT_CATEGORY_NAME,
-          order: 0,
-          deleting: false,
-          createdBy: user.uid,
-          createdAt: SERVER_TIME,
-          updatedAt: SERVER_TIME,
-        },
-        { mustNotExist: true },
+      ...PRESET_CATEGORY_NAMES.map((name, order) =>
+        fs.set(
+          `families/${familyId}/categories/${newDocId()}`,
+          { name, order, deleting: false, createdBy: user.uid, createdAt: SERVER_TIME, updatedAt: SERVER_TIME },
+          { mustNotExist: true },
+        ),
       ),
       fs.set(`users/${user.uid}`, { familyId }),
     ];

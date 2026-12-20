@@ -110,9 +110,16 @@ class AppDriver(private val compose: ComposeTestRule) {
         return Backend.User(user.uid, Tasks.await(user.getIdToken(false)).token!!)
     }
 
-    /** 家族の作成でできるカテゴリ（表示順の先頭）。一覧は ID 順で、ID はランダムなので、一覧の先頭とは限らない */
-    fun defaultCategoryName(familyId: String): String =
-        Backend.list("families/$familyId/categories").values.minBy { (it["order"] as Number).toDouble() }["name"] as String
+    /**
+     * 家族の作成でできるカテゴリのうち、表示順の先頭（order は 0、次は 1）。
+     * 一覧は ID 順で、ID はランダムなので、一覧の先頭とは限らない
+     */
+    private fun defaultCategory(familyId: String) =
+        Backend.list("families/$familyId/categories").entries.minBy { (it.value["order"] as Number).toDouble() }
+
+    fun defaultCategoryId(familyId: String): String = defaultCategory(familyId).key
+
+    fun defaultCategoryName(familyId: String): String = defaultCategory(familyId).value["name"] as String
 
     fun addTodo(title: String) {
         compose.onNodeWithContentDescription(s(R.string.add)).performClick()

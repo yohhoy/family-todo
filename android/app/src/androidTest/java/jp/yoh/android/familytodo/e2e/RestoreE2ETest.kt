@@ -34,7 +34,7 @@ class RestoreE2ETest {
     fun returningAfterProcessDeathFetchesFamilyChanges() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "Buy milk")
 
             restoreWithNewViewModel()

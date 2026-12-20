@@ -82,9 +82,9 @@ class FieldsCategoriesMembersE2ETest {
         with(app) {
             val familyId = signInAndCreateFamily()
             val defaultName = defaultCategoryName(familyId)
-            val defaultId = Backend.list("families/$familyId/categories").keys.first()
+            val defaultId = defaultCategoryId(familyId)
             val me = appUser()
-            Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
+            Backend.addCategoryAs(me, familyId, "school", "School", order = 0.5)
             tapRefresh()
             compose.waitUntil(30_000) { exists(tab("School")) }
 
@@ -119,7 +119,7 @@ class FieldsCategoriesMembersE2ETest {
             val code = Backend.worker("/invite", appUser(), JSONObject()).getString("code")
             val papa = Backend.signUp("papa@example.com")
             Backend.worker("/join", papa, JSONObject().put("code", code).put("nickname", "パパ"))
-            val categoryId = Backend.list("families/$familyId/categories").keys.first()
+            val categoryId = defaultCategoryId(familyId)
             Backend.addTodoAs(papa, familyId, categoryId, "open", "Fix bike", assigneeUid = papa.uid)
             refresh(untilShown = "Fix bike")
             compose.waitUntil(5_000) { exists(row("Fix bike") and hasText("パ")) }

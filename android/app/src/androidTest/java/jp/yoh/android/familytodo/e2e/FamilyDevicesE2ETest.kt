@@ -47,7 +47,7 @@ class FamilyDevicesE2ETest {
         with(app) {
             val parent = Backend.signInWithGoogle("parent@example.com")
             val familyId = Backend.worker("/families/create", parent, JSONObject().put("nickname", "ママ")).getString("familyId")
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             Backend.addTodoAs(parent, familyId, categoryId, "milk", "Buy milk")
             val code = Backend.worker("/invite", parent, JSONObject()).getString("code")
 
@@ -76,7 +76,7 @@ class FamilyDevicesE2ETest {
             val familyId = signInAndCreateFamily(nickname = "ママ")
             val defaultName = defaultCategoryName(familyId)
             val papa = addFamilyMember("パパ")
-            Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
+            Backend.addCategoryAs(papa, familyId, "school", "School", order = 0.5)
             tapRefresh()
             compose.waitUntil(30_000) { exists(tab("School")) }
 
@@ -113,13 +113,13 @@ class FamilyDevicesE2ETest {
     fun draggingReordersWithinTheGroup() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val papa = addFamilyMember("パパ")
             Backend.addTodoAs(papa, familyId, categoryId, "star", "Star", important = true, assigneeUid = uid(), order = 0.0)
             for ((i, t) in listOf("Apple", "Banana", "Cherry").withIndex()) {
                 Backend.addTodoAs(papa, familyId, categoryId, t.lowercase(), t, assigneeUid = uid(), order = i + 1.0)
             }
-            Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
+            Backend.addCategoryAs(papa, familyId, "school", "School", order = 0.5)
             Backend.addTodoAs(papa, familyId, "school", "math", "Math", assigneeUid = uid(), order = 0.25)
             // 完了済は完了の新しい順なので、Washed が上になる
             Backend.addTodoAs(papa, familyId, categoryId, "paid", "Paid", done = true, assigneeUid = uid(), order = 20.0)
@@ -190,7 +190,7 @@ class FamilyDevicesE2ETest {
     fun overdueTodosAreOldestFirstAndCannotBeDragged() {
         with(app) {
             val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             val papa = addFamilyMember("パパ")
             val today = LocalDate.now()
             Backend.addTodoAs(papa, familyId, categoryId, "recent", "Recent", dueDate = today.minusDays(2).toString(), order = 0.0)

@@ -46,7 +46,7 @@ class SetupErrorsE2ETest {
         with(app) {
             val parent = Backend.signInWithGoogle("parent@example.com")
             val familyId = Backend.worker("/families/create", parent, JSONObject().put("nickname", "ママ")).getString("familyId")
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val categoryId = defaultCategoryId(familyId)
             Backend.addTodoAs(parent, familyId, categoryId, "milk", "Buy milk")
             fun invite() = Backend.worker("/invite", parent, JSONObject()).getString("code")
             val used = invite()
