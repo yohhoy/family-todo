@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.time.LocalDate
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
@@ -176,6 +177,36 @@ class FamilyDevicesE2ETest {
                 val orders = Backend.list("families/$familyId/todos").mapValues { order(it.value) }
                 orders.takeIf { it.getValue("banana") < it.getValue("math") && it.getValue("math") < it.getValue("apple") }
             }
+        }
+    }
+
+    /** 期限切れは期限日の古い順に自動で並び、動かせない（設計書4章・7章）。長押しすると理由を出す */
+    @Test
+    fun overdueTodosAreOldestFirstAndCannotBeDragged() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val papa = addFamilyMember("パパ")
+            val today = LocalDate.now()
+            Backend.addTodoAs(papa, familyId, categoryId, "recent", "Recent", dueDate = today.minusDays(2).toString(), order = 0.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "oldest", "Oldest", dueDate = today.minusDays(9).toString(), order = 1.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "apple", "Apple", order = 2.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "banana", "Banana", order = 3.0)
+            refresh(untilShown = "Banana")
+            awaitOrder("Oldest", "Recent", "Apple", "Banana")
+
+            dragRow("Oldest", rows = 1f)
+            compose.waitUntil(5_000) { exists(hasText(s(R.string.overdue_sorted_by_date))) }
+            awaitOrder("Oldest", "Recent", "Apple", "Banana")
+
+            // 書き込みは順に送られるので、次の並べ替えが届いたあとにサーバーで確かめる
+            dragRow("Banana", rows = -1f)
+            awaitOrder("Oldest", "Recent", "Banana", "Apple")
+            val orders = Backend.await(what = "順番の保存") {
+                val orders = Backend.list("families/$familyId/todos").mapValues { order(it.value) }
+                orders.takeIf { it.getValue("banana") < it.getValue("apple") }
+            }
+            assertEquals("期限切れは動かせない", listOf(1.0, 0.0), listOf(orders["oldest"], orders["recent"]))
         }
     }
 

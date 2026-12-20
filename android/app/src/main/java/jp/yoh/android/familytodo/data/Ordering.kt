@@ -4,7 +4,12 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** 一覧の中での位置づけ（設計書7章） */
-enum class TodoGroup { OVERDUE, IMPORTANT, OTHER, DONE }
+enum class TodoGroup {
+    OVERDUE, IMPORTANT, OTHER, DONE;
+
+    /** 手動で並べ替えられるか。期限切れは期限日、完了済は完了日時の順に自動で並ぶ */
+    val reorderable: Boolean get() = this == IMPORTANT || this == OTHER
+}
 
 data class TodoRow(val todo: TodoItem, val group: TodoGroup)
 
@@ -43,6 +48,7 @@ object Ordering {
 
     /**
      * 表示する行。未完了は「期限切れ → 重要 → その他」、各グループ内は [mode] の順。
+     * ただし期限切れは、[mode] によらず期限日の古い順（同じ日のものは [mode] の順）。
      * その下に今日完了したものを完了が新しい順に並べる。
      * 猶予期間中の TODO は、切り替える前の値で並べて元の位置に残す。
      */
@@ -92,7 +98,8 @@ object Ordering {
         val byGroup = keyed.groupBy(::groupOf)
         val out = ArrayList<TodoRow>(keyed.size)
         for (group in listOf(TodoGroup.OVERDUE, TodoGroup.IMPORTANT, TodoGroup.OTHER)) {
-            byGroup[group].orEmpty().sortedWith(within).mapTo(out) { TodoRow(it.todo, group) }
+            val order = if (group == TodoGroup.OVERDUE) compareBy<Keyed> { it.todo.dueDate }.then(within) else within
+            byGroup[group].orEmpty().sortedWith(order).mapTo(out) { TodoRow(it.todo, group) }
         }
         byGroup[TodoGroup.DONE].orEmpty()
             .sortedWith(compareByDescending<Keyed> { it.doneAt ?: Long.MAX_VALUE }.then(manual))

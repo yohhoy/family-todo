@@ -40,6 +40,22 @@ class OrderingTest {
     }
 
     @Test
+    fun overdueIsOldestFirstInEveryModeAndTheSameDayFollowsTheMode() {
+        val s = state(
+            todo("b", 0.0, { it.copy(dueDate = "2026-12-17") }),
+            todo("a", 1.0, { it.copy(dueDate = "2026-12-17", important = true) }),
+            todo("z", 2.0, { it.copy(dueDate = "2025-12-31") }),
+            todo("m", 3.0, { it.copy(dueDate = "2026-12-09") }),
+            // 期限切れでないものは、期限日では並べない
+            todo("later", 4.0, { it.copy(dueDate = "2026-12-25") }),
+            todo("soon", 5.0, { it.copy(dueDate = "2026-12-19") }),
+        )
+        assertEquals(listOf("z", "m", "b", "a", "later", "soon"), ids(s, SortMode.MANUAL))
+        assertEquals(listOf("z", "m", "a", "b", "later", "soon"), ids(s, SortMode.TITLE_ASC))
+        assertEquals(listOf("z", "m", "b", "a", "soon", "later"), ids(s, SortMode.TITLE_DESC))
+    }
+
+    @Test
     fun titleOrderUsesCollatorAndFallsBackToManual() {
         val s = state(
             todo("b", 1.0, { it.copy(title = "りんご") }),

@@ -103,6 +103,7 @@ fun TodoListScreen(
     val scope = rememberCoroutineScope()
     val reorderNeedsManual = stringResource(R.string.reorder_needs_manual)
     val switchToManual = stringResource(R.string.switch_to_manual)
+    val overdueSortedByDate = stringResource(R.string.overdue_sorted_by_date)
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     val fromWidget = vm.openedFromWidget
     LaunchedEffect(fromWidget) {
@@ -157,9 +158,14 @@ fun TodoListScreen(
                 onToggleImportant = vm::toggleImportant,
                 onOpen = { editingId = it },
                 onMoved = vm::move,
-                onDragRefused = {
+                onDragRefused = { group ->
                     scope.launch {
                         snackbar.currentSnackbarData?.dismiss() // 続けて長押ししても、たまらないように
+                        if (group == TodoGroup.OVERDUE) {
+                            // 手動順にしても動かせないので、切り替えは勧めない
+                            snackbar.showSnackbar(overdueSortedByDate)
+                            return@launch
+                        }
                         val result = snackbar.showSnackbar(
                             reorderNeedsManual,
                             actionLabel = switchToManual,
@@ -198,8 +204,8 @@ fun TodoListScreen(
 }
 
 /**
- * 一覧本体。手動順のときだけ長押しドラッグで並べ替えられ、同じグループ（期限切れ・重要・その他）の中だけで動く。
- * 手動順でなければ、未完了の行の長押しで [onDragRefused] を呼ぶ（設計書4章）。
+ * 一覧本体。手動順のときだけ長押しドラッグで並べ替えられ、「重要」と「その他」のそれぞれの中だけで動く。
+ * 動かせない未完了の行（期限切れと、手動順でないときの全部）の長押しでは [onDragRefused] を呼ぶ（設計書4章）。
  */
 @Composable
 private fun TodoList(
@@ -212,7 +218,7 @@ private fun TodoList(
     onToggleImportant: (String) -> Unit,
     onOpen: (String) -> Unit,
     onMoved: (id: String, prevId: String?, nextId: String?) -> Unit,
-    onDragRefused: () -> Unit,
+    onDragRefused: (TodoGroup) -> Unit,
 ) {
     // ドラッグ中は手元の並びを動かし、離したときに order を保存する
     var dragging by remember { mutableStateOf<List<TodoRow>?>(null) }
@@ -237,7 +243,7 @@ private fun TodoList(
         val cur = dragging ?: return@rememberReorderableLazyListState
         val a = cur.getOrNull(from.index) ?: return@rememberReorderableLazyListState
         val b = cur.getOrNull(to.index) ?: return@rememberReorderableLazyListState
-        if (a.group != b.group || a.group == TodoGroup.DONE) return@rememberReorderableLazyListState
+        if (a.group != b.group || !a.group.reorderable) return@rememberReorderableLazyListState
         dragging = cur.toMutableList().apply { add(to.index, removeAt(from.index)) }
     }
 
@@ -249,7 +255,7 @@ private fun TodoList(
     }
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp), modifier = Modifier.fillMaxSize()) {
         items(shown, key = { it.todo.id }) { row ->
-            val canDrag = dragEnabled && row.group != TodoGroup.DONE
+            val canDrag = dragEnabled && row.group.reorderable
             ReorderableItem(reorderState, key = row.todo.id, enabled = canDrag) { isDragging ->
                 val lift by animateFloatAsState(if (isDragging) 1f else 0f, label = "lift")
                 val alpha by animateFloatAsState(if (draggedGroup.let { it == null || it == row.group }) 1f else DIMMED_ALPHA, label = "alpha")
@@ -297,7 +303,7 @@ private fun TodoList(
                                 }
                             },
                         ),
-                        onLongClick = onDragRefused.takeIf { !dragEnabled && row.group != TodoGroup.DONE },
+                        onLongClick = { onDragRefused(row.group) }.takeIf { !canDrag && row.group != TodoGroup.DONE },
                     )
                 }
             }
