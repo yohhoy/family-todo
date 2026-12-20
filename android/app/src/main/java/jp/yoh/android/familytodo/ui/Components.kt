@@ -31,10 +31,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -54,8 +62,11 @@ import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.UndoWindow
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.data.limit
+import jp.yoh.android.familytodo.data.undoable
+import kotlinx.coroutines.delay
 
 /** 端末のライト・ダーク設定に合わせて切り替え、配色は端末の壁紙に合わせる（設計書7章） */
 @Composable
@@ -78,6 +89,38 @@ object AppColors {
 
 /** 完了済の行の不透明度（設計書7章）。ウィジェットでも使う */
 internal const val DONE_ALPHA = 0.75f
+
+/** 取り消せる間に出す丸の、不透明度と大きさ（設計書7章）。ウィジェットでも使う */
+internal const val UNDO_ALPHA = 0.28f
+internal val UNDO_SIZE = 38.dp
+
+/** 丸を描き直す間隔 */
+private const val UNDO_TICK_MS = 32L
+
+/**
+ * 取り消せる間 [window] だけ、後ろに薄い丸を出し、残り時間に合わせて時計回りに欠けさせる（設計書7章）。
+ * 残り時間を伝えるものなので、端末でアニメーションを切っていても動かす。
+ * 長さを決めたアニメーションにすると、画面が落ち着くのを待つテストが猶予期間の終わりまで止まるため、時刻を見て描き直す
+ */
+@Composable
+internal fun Modifier.undoFill(window: UndoWindow?, color: Color): Modifier {
+    if (window == null) return this
+    var remaining by remember(window) { mutableFloatStateOf(window.remaining(System.currentTimeMillis())) }
+    LaunchedEffect(window) {
+        while (remaining > 0f) {
+            delay(UNDO_TICK_MS)
+            remaining = window.remaining(System.currentTimeMillis())
+        }
+    }
+    return drawBehind {
+        val d = UNDO_SIZE.toPx()
+        val sweep = 360f * remaining
+        drawArc(
+            color, startAngle = 270f - sweep, sweepAngle = sweep, useCenter = true,
+            topLeft = Offset((size.width - d) / 2, (size.height - d) / 2), size = Size(d, d), alpha = UNDO_ALPHA,
+        )
+    }
+}
 
 /** 期限切れは赤、今日が期限はオレンジ（設計書7章） */
 @Composable
@@ -138,20 +181,22 @@ fun AssigneeBadge(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 完了のチェックボックス。一覧と履歴で使う */
+/** 完了のチェックボックス。一覧と履歴で使う。[undo] は取り消せる間 */
 @Composable
-fun DoneCheckbox(done: Boolean, onToggle: () -> Unit) {
-    IconButton(onClick = onToggle) {
+internal fun DoneCheckbox(done: Boolean, undo: UndoWindow?, onToggle: () -> Unit) {
+    val color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    IconButton(onClick = onToggle, modifier = Modifier.undoFill(undo, color)) {
         Icon(
             painterResource(if (done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off),
             contentDescription = stringResource(if (done) R.string.mark_undone else R.string.mark_done),
-            tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = color,
         )
     }
 }
 
 /**
  * TODO の行。一覧と履歴で使う。左から、チェックボックス、タイトル（下に小さい文字）、期限日、割当者の頭文字、重要マーク [star]。
+ * [undoDone] は、完了の切り替えを取り消せる間。
  * 完了済はタイトルに取り消し線を付けてグレーにし、期限の色分けをしない。長いタイトルは2行、下の文字は1行で省略する
  */
 @Composable
@@ -162,11 +207,12 @@ internal fun TodoRowFrame(
     subtitle: String?,
     onToggleDone: () -> Unit,
     modifier: Modifier = Modifier,
+    undoDone: UndoWindow? = null,
     star: @Composable () -> Unit,
 ) {
     val gray = MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        DoneCheckbox(todo.done, onToggleDone)
+        DoneCheckbox(todo.done, undoDone, onToggleDone)
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(
                 todo.title,
@@ -193,13 +239,16 @@ internal fun TodoRowFrame(
     }
 }
 
+@Composable
+private fun starTint(important: Boolean): Color = if (important) starColor() else MaterialTheme.colorScheme.onSurfaceVariant
+
 /** 重要マーク。オンは★、オフは☆（設計書7章） */
 @Composable
 internal fun StarIcon(important: Boolean, contentDescription: String?, modifier: Modifier = Modifier) {
     Icon(
         painterResource(if (important) R.drawable.ic_star else R.drawable.ic_star_border),
         contentDescription = contentDescription,
-        tint = if (important) starColor() else MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = starTint(important),
         modifier = modifier,
     )
 }
@@ -217,6 +266,7 @@ fun TodoRowView(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val undo = state.undoable(todo, System.currentTimeMillis())
     TodoRowFrame(
         todo, state, today,
         subtitle = if (showCategory) state.categories[todo.categoryId]?.name else null,
@@ -224,8 +274,9 @@ fun TodoRowView(
         modifier = modifier
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, hapticFeedbackEnabled = false)
             .alpha(if (todo.done) DONE_ALPHA else 1f),
+        undoDone = undo.done,
     ) {
-        IconButton(onClick = onToggleImportant) {
+        IconButton(onClick = onToggleImportant, modifier = Modifier.undoFill(undo.important, starTint(todo.important))) {
             StarIcon(todo.important, stringResource(if (todo.important) R.string.important_on else R.string.important_off))
         }
     }

@@ -20,6 +20,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.time.LocalDate
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.DeviceSettings
+import jp.yoh.android.familytodo.data.GraceMark
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
 import org.junit.Assert.assertEquals
@@ -57,6 +59,27 @@ class TodoRowViewTest {
         }
     }
 
+    /**
+     * 取り消せる間の丸は、押したアイコンの後ろだけに出し、残り時間に合わせて時計回りに欠ける（設計書7章）。
+     * 残り半分なら、右半分が欠けて左半分だけが残る。動くのを待たずに済むよう、猶予期間を長くして途中の形を見る
+     */
+    @Test
+    fun undoFillDrainsClockwiseBehindThePressedIcon() {
+        val mark = GraceMark(System.currentTimeMillis() + 300_000, sortDone = true, sortImportant = false, sortDoneAt = 0)
+        val state = LocalState(settings = DeviceSettings(graceSeconds = 600), grace = mapOf("t" to mark))
+        show(TodoItem(id = "t", categoryId = "c", title = "牛乳"), dark = false, state)
+        assertEquals("チェックボックス", true to false, filledSides(R.string.mark_done))
+        assertEquals("星", false to false, filledSides(R.string.important_off))
+    }
+
+    /** アイコンの左と右（アイコンの外側で、丸の内側）が、背景と違う色か */
+    private fun filledSides(description: Int): Pair<Boolean, Boolean> {
+        val pixels = compose.onNodeWithContentDescription(compose.activity.getString(description)).captureToImage().toPixelMap()
+        val dx = (15 * compose.activity.resources.displayMetrics.density).toInt()
+        fun filled(x: Int) = pixels[x, pixels.height / 2] != pixels[0, 0]
+        return filled(pixels.width / 2 - dx) to filled(pixels.width / 2 + dx)
+    }
+
     /** 期限切れは赤で出す。今日が期限のものと、完了済は赤にしない（設計書7章） */
     @Test
     fun overdueIsRed() {
@@ -88,7 +111,7 @@ class TodoRowViewTest {
         return setOf(AppColors.StarLight, AppColors.StarDark).intersect(found)
     }
 
-    private fun show(todo: TodoItem, dark: Boolean) {
+    private fun show(todo: TodoItem, dark: Boolean, state: LocalState = LocalState()) {
         compose.activity.runOnUiThread {
             compose.activity.setContent {
                 val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
@@ -97,7 +120,7 @@ class TodoRowViewTest {
                 }
                 CompositionLocalProvider(LocalConfiguration provides config) {
                     FamilyTodoTheme {
-                        Surface { TodoRowView(todo, LocalState(), today, true, {}, {}, {}) }
+                        Surface { TodoRowView(todo, state, today, true, {}, {}, {}) }
                     }
                 }
             }

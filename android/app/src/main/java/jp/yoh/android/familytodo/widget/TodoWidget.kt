@@ -59,10 +59,13 @@ import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoRow
 import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.data.undoable
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.Work
 import jp.yoh.android.familytodo.ui.AppColors
 import jp.yoh.android.familytodo.ui.DONE_ALPHA
+import jp.yoh.android.familytodo.ui.UNDO_ALPHA
+import jp.yoh.android.familytodo.ui.UNDO_SIZE
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.initialOf
 import jp.yoh.android.familytodo.ui.targetName
@@ -163,7 +166,7 @@ internal fun WidgetContent(
         } else {
             LazyColumn(GlanceModifier.fillMaxSize()) {
                 items(rows, itemId = { it.todo.id.hashCode().toLong() }) { row ->
-                    TodoLine(context, state, row, today, target)
+                    TodoLine(context, state, row, today, now)
                 }
             }
         }
@@ -224,22 +227,37 @@ private fun badgeSize(context: Context): Dp {
     return (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 22f, metrics) / metrics.density).dp.coerceAtLeast(22.dp)
 }
 
-/** 行のチェックボックスと星。完了済は薄くする（設計書7章） */
+/**
+ * 行のチェックボックスと星。完了済は薄くし、取り消せる間 [undoable] は後ろに薄い丸を出す（設計書7章）。
+ * 丸はアプリと違って欠けさせない。細かく描き直すと電池を使い、ホーム画面への反映も遅れるため
+ */
 @Composable
-private fun RowIcon(@DrawableRes icon: Int, description: String, color: ColorProvider, done: Boolean, onClick: Action) {
-    Image(
-        ImageProvider(icon),
-        contentDescription = description,
-        alpha = if (done) DONE_ALPHA else 1f,
-        colorFilter = ColorFilter.tint(color),
-        modifier = GlanceModifier.size(40.dp).padding(8.dp).clickable(onClick),
-    )
+private fun RowIcon(@DrawableRes icon: Int, description: String, color: ColorProvider, done: Boolean, undoable: Boolean, onClick: Action) {
+    Box(GlanceModifier.size(40.dp), contentAlignment = Alignment.Center) {
+        if (undoable) {
+            Image(
+                ImageProvider(R.drawable.undo_circle),
+                contentDescription = null,
+                alpha = UNDO_ALPHA,
+                colorFilter = ColorFilter.tint(color),
+                modifier = GlanceModifier.size(UNDO_SIZE),
+            )
+        }
+        Image(
+            ImageProvider(icon),
+            contentDescription = description,
+            alpha = if (done) DONE_ALPHA else 1f,
+            colorFilter = ColorFilter.tint(color),
+            modifier = GlanceModifier.size(40.dp).padding(8.dp).clickable(onClick),
+        )
+    }
 }
 
 /** 1行: チェックボックス、タイトル、期限日、割当者の頭文字、星。行（チェックと星以外）のタップで編集シート */
 @Composable
-private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: LocalDate, target: ViewTarget) {
+private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: LocalDate, now: Long) {
     val t = row.todo
+    val undo = state.undoable(t, now)
     val idParam = actionParametersOf(Widgets.KEY_TODO_ID to t.id)
     val colors = GlanceTheme.colors
     Row(
@@ -252,6 +270,7 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
             context.getString(if (t.done) R.string.mark_undone else R.string.mark_done),
             if (t.done) colors.primary else colors.onSurfaceVariant,
             t.done,
+            undo.done != null,
             actionRunCallback<ToggleDoneAction>(idParam),
         )
         Text(
@@ -292,6 +311,7 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
             context.getString(if (t.important) R.string.important_on else R.string.important_off),
             if (t.important) ColorProvider(day = AppColors.StarLight, night = AppColors.StarDark) else colors.onSurfaceVariant,
             t.done,
+            undo.important != null,
             actionRunCallback<ToggleImportantAction>(idParam),
         )
     }

@@ -33,6 +33,7 @@ import java.time.LocalDate
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.UndoWindow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -47,6 +48,7 @@ class HistoryPager(
     /** 未完了に戻すことが確定した */
     private val onUndone: (TodoItem) -> Unit,
     private val wait: suspend (millis: Long) -> Unit = { delay(it) },
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     val items = mutableStateListOf<TodoItem>()
     private var cursor: DocumentSnapshot? = null
@@ -63,7 +65,7 @@ class HistoryPager(
     /** チェックを外して、猶予期間が過ぎるのを待っている TODO */
     private val undoing = mutableStateMapOf<String, Undoing>()
 
-    private class Undoing(val todo: TodoItem, val job: Job)
+    private class Undoing(val todo: TodoItem, val window: UndoWindow, val job: Job)
 
     /**
      * 未完了に戻した TODO の、ID と元の完了日時。サーバーへ書き終わる前に読み直すと、まだ完了のまま届くので除く。
@@ -72,6 +74,9 @@ class HistoryPager(
     private val undone = mutableSetOf<Pair<String, Long?>>()
 
     fun isUndoing(id: String): Boolean = id in undoing
+
+    /** 付け直して取りやめられる間。チェックを外していなければ null */
+    fun undoWindow(id: String): UndoWindow? = undoing[id]?.window
 
     /**
      * チェックを外す・付け直す（設計書6章）。猶予期間が過ぎるまでは何も書かない。
@@ -84,6 +89,7 @@ class HistoryPager(
             graceSeconds <= 0 -> confirm(todo)
             else -> undoing[todo.id] = Undoing(
                 todo,
+                UndoWindow(now() + graceSeconds * 1000L, graceSeconds * 1000L),
                 scope.launch {
                     wait(graceSeconds * 1000L)
                     undoing.remove(todo.id)
@@ -189,6 +195,7 @@ fun HistoryScreen(
                     subtitle = listOfNotNull(doneDay, state.categories[t.categoryId]?.name).joinToString(" · "),
                     onToggleDone = { pager.toggle(t, state.settings.graceSeconds) },
                     modifier = animated,
+                    undoDone = pager.undoWindow(t.id),
                 ) {
                     // 重要は表示だけで、ここでは変えられない。位置は一覧の星のボタンに合わせる
                     StarIcon(t.important, if (t.important) stringResource(R.string.important) else null, Modifier.padding(horizontal = 12.dp))

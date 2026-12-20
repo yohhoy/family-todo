@@ -2,12 +2,14 @@ package jp.yoh.android.familytodo.ui
 
 import com.google.firebase.firestore.DocumentSnapshot
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.UndoWindow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,6 +26,7 @@ class HistoryPagerTest {
         load = { load() },
         onUndone = { undone += it.id },
         wait = { ms -> CompletableDeferred<Unit>().also { waits += ms to it }.await() },
+        now = { 1_000L },
     ).apply { loadMore() }
 
     private fun shown() = pager.items.map { it.id }
@@ -32,6 +35,8 @@ class HistoryPagerTest {
     fun undoneOnlyAfterTheGrace() {
         pager.toggle(a, graceSeconds = 5)
         assertTrue(pager.isUndoing("a"))
+        assertEquals(UndoWindow(until = 6_000, totalMillis = 5_000), pager.undoWindow("a"))
+        assertNull(pager.undoWindow("b"))
         assertEquals(listOf("a", "b"), shown())
         assertTrue(undone.isEmpty())
 
