@@ -1,8 +1,8 @@
 # android/ で作業するとき
 
-Android 17（API 37）以降専用のアプリとウィジェット。Compose と Glance を使う。環境の準備とテストの動かし方は `docs/development.md`。
+Compose のアプリと Glance のウィジェット。
 
-- 確かめるときは `scripts/check.sh`（ルートの CLAUDE.md の「確かめ方」）。Gradle を直接使うときは `JAVA_HOME` と、`local.properties` が無ければ `ANDROID_HOME` が要る
+- Gradle を直接使うときは `JAVA_HOME` と、`local.properties` が無ければ `ANDROID_HOME` が要る
 - 画面を変えたら `scripts/screenshots.sh` で撮り、目で確かめる。E2E とスクリーンショットの画面操作は `androidTest/.../e2e/AppDriver.kt` にまとめてある
 
 ## 作り方
@@ -15,11 +15,11 @@ Android 17（API 37）以降専用のアプリとウィジェット。Compose �
   - 送信後の突き合わせ: `sync/Reconcile.kt`
   - 失敗した作業をやり直すか: `sync/Retry.kt`
 - `TodoRepository`、`SyncEngine.doSync`、Worker（WorkManager）、画面は、上の関数を呼んで結果を書き込むだけにする
-- 時刻と日付は引数で受け取る。判断を含む処理の中で `System.currentTimeMillis()` や `LocalDate.now()` を呼ばない。テストが実行時の時計に左右されないようにするため
+- 時刻と日付は引数で受け取る。判断を含む処理の中で `System.currentTimeMillis()` や `LocalDate.now()` を呼ばない（テストが実行時の時計に左右されないように）
 
 ## TODO に項目を足すとき
 
-次をすべて直す。どれか1つでも漏れると、その項目の変更が送信後の突き合わせや取得のときに黙って消える。
+次をすべて直す。1つでも漏れると、その項目の変更が、送信後の突き合わせや取得のときに黙って消える。
 
 1. `Field` と `TodoItem`（`data/Model.kt`）
 2. `sameField` と `withFieldsOf`（`data/TodoFields.kt`）
