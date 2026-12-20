@@ -104,6 +104,27 @@ cd android
 (cd firebase && npm run deploy)    # ルールとインデックスを反映
 ```
 
+## バックアップ（書き出しと読み込み）
+
+家族のカテゴリとTODOを JSON に書き出し、あとで読み込む管理者用のツール（`worker/tools/backup.ts`、設計書には載せていない）。誤操作や不具合の前に取っておく、別のアプリからの移行に使う、が主な用途。
+
+```
+cd worker
+export FIREBASE_PROJECT_ID=<プロジェクトID>
+export ACCESS_TOKEN=$(gcloud auth print-access-token)   # 管理者の Google アカウントでログイン済みのこと
+npm run backup -- export <familyId> [出力ファイル]
+npm run backup -- import <familyId> <ファイル> [--overwrite] [--dry-run]
+```
+
+- `familyId` は Firebase コンソールの `families` で確かめる
+- サービスアカウントの鍵は使わない（PC に置かない方針、設計書12章）。管理者のアカウントのアクセストークンを使う
+- エミュレータには、`FIRESTORE_EMULATOR_HOST` と `demo-` で始まる `FIREBASE_PROJECT_ID` を設定すれば向く
+- 書き出したファイルには家族のTODOが入る。`family-todo-backup-*.json` は `.gitignore` 済みだが、公開しない場所に置く
+- 読み込みは、まず `--dry-run` で件数を見る。同じ ID があれば飛ばし、`--overwrite` を付けると上書きする。内容に問題があれば何も書かず、問題をすべて表示する
+- 読み込んだ項目は `updatedAt` と家族の `changedAt` を今にするので、端末は次の取得で気づく（通知は送らない）
+- 家族にいない割当者は未設定にする。TODO の `id` は省略でき、省くと新しい ID を振る（ほかのアプリからの移行用。変換は変換側で作り、この形式の JSON にする）
+- ファイルの形は `src/backup.ts` の `Backup`。`format` が `family-todo-backup`、`version` が `1`
+
 ## テストの実行
 
 ふだんは `scripts/check.sh` でまとめて流す。結果はスイートごとの件数と失敗の中身だけを出し、詳しいログは `$TMPDIR/family-todo-check/` に残す。JDK と Android SDK の場所は、指定が無ければ既定値を使う。

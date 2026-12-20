@@ -52,3 +52,7 @@ firebase/node_modules/
 firebase-debug*.log
 firestore-debug*.log
 ui-debug*.log
+
+# バックアップツールのビルドと、書き出したバックアップ（家族のデータを含む）
+.backup-build/
+family-todo-backup-*.json

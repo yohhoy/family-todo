@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:emulator": "../firebase/node_modules/.bin/firebase emulators:exec --config ../firebase/firebase.json --only firestore --project demo-family-todo 'vitest run'",
     "dev:emulator": "wrangler dev --ip 127.0.0.1 --port 8787 --var FIREBASE_PROJECT_ID:demo-family-todo --var FIRESTORE_EMULATOR_HOST:127.0.0.1:8080 --var ALLOWED_EMAILS:${ALLOWED_EMAILS:-parent@example.com}",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "backup": "esbuild tools/backup.ts --bundle --platform=node --format=esm --log-level=error --outfile=.backup-build/backup.mjs && node .backup-build/backup.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261216.1",

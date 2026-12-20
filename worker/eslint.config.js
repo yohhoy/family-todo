@@ -3,7 +3,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules/", ".wrangler/", "eslint.config.js"] },
+  { ignores: ["node_modules/", ".wrangler/", "eslint.config.js", "tools/", ".backup-build/"] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
