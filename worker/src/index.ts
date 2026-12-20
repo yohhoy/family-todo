@@ -1,7 +1,7 @@
 /**
  * family-todo-workers の入口。環境変数とシークレットから Deps を組み立て、app.ts に渡す。
  */
-import { type Deps, handleRequest, parseAllowedEmails, purgeDeletedTodos } from "./app";
+import { type Deps, handleRequest, parseAllowedEmails, purgeOldTodos } from "./app";
 import { sendFamilyUpdate } from "./fcm";
 import { Firestore } from "./firestore";
 import { getAccessToken, verifyEmulatorIdToken, verifyIdToken } from "./jwt";
@@ -67,9 +67,9 @@ export default {
     return handleRequest(request, makeDeps(env));
   },
 
-  // 毎日 UTC 18:00（日本時間 3:00）。削除から30日を過ぎた TODO を物理削除する（設計書12章）
+  // 毎日 UTC 18:00（日本時間 3:00）。削除から30日、完了から90日を過ぎた TODO を物理削除する（設計書12章）
   async scheduled(_controller, env): Promise<void> {
-    const purged = await purgeDeletedTodos(makeDeps(env));
+    const purged = await purgeOldTodos(makeDeps(env));
     console.log(`purged ${purged} todos`);
   },
 } satisfies ExportedHandler<Env>;

@@ -22,7 +22,10 @@ export const DEFAULT_CATEGORY_NAME = "未分類";
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 /** カテゴリの削除で1回に移す TODO の数。Workers の呼び出し回数の上限に当たりにくいよう、まとめて移す */
 const MOVE_BATCH = 400;
-export const PURGE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+/** 削除の印を付けてから物理削除するまで。端末が全件を取り直す25日より長くする（設計書11章） */
+export const PURGE_DELETED_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+/** 完了してから物理削除するまで。これも25日より長くする（設計書11章） */
+export const PURGE_DONE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
 /** 招待コードの文字。読み違えやすい I・O・0・1 は使わない（32種 × 10桁 = 50ビット） */
 export const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const INVITE_LENGTH = 10;
@@ -328,30 +331,50 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
 }
 
 // ---------------------------------------------------------------------------
-// 定期実行: 削除から30日を過ぎた TODO の物理削除
+// 定期実行: 削除から30日、完了から90日を過ぎた TODO の物理削除
 // ---------------------------------------------------------------------------
 
 /** 消した件数を返す */
-export async function purgeDeletedTodos(deps: Deps): Promise<number> {
-  const { fs } = deps;
-  const cutoff = new Date(deps.now().getTime() - PURGE_AFTER_MS);
+export async function purgeOldTodos(deps: Deps): Promise<number> {
   let purged = 0;
-  for (const familyId of await fs.listIds("families")) {
-    // deletedAt は削除の印と同時にしか書けない（ルール）ので、deletedAt だけで絞れる。
-    // 自動の単一フィールドインデックスで足りる（設計書12章）
-    const docs = await fs.runQuery(`families/${familyId}`, {
-      from: [{ collectionId: "todos" }],
-      where: fieldFilter("deletedAt", "LESS_THAN", cutoff),
-      select: { fields: [{ fieldPath: "deleted" }] },
-    });
-    // 削除の直前に deleted == true を確かめ、読んだ後に書き換わっていたら消さない
-    const writes = docs
-      .filter((d) => d.data.deleted === true)
-      .map((d) => ({ ...fs.delete(d.path), currentDocument: { updateTime: d.updateTime } }));
-    for (let i = 0; i < writes.length; i += 400) {
-      await fs.commit(writes.slice(i, i + 400));
-    }
-    purged += writes.length;
+  for (const familyId of await deps.fs.listIds("families")) {
+    // deletedAt は削除の印と同時にしか書けない（ルール）ので、deletedAt だけで絞れる
+    purged += await purgeTodosBefore(deps, familyId, "deletedAt", PURGE_DELETED_AFTER_MS, (d) => d.data.deleted === true);
+    // 削除の印があるものは、完了が古くても上の30日に任せる（コンソールで戻せる期間を縮めない）
+    purged += await purgeTodosBefore(
+      deps,
+      familyId,
+      "doneAt",
+      PURGE_DONE_AFTER_MS,
+      (d) => d.data.done === true && d.data.deleted !== true,
+    );
   }
   return purged;
+}
+
+/**
+ * 時刻の項目 field が ageMs より前で、shouldPurge を満たす TODO を消し、件数を返す。
+ * 1つの項目だけで絞るので、自動の単一フィールドインデックスで足りる（設計書12章）
+ */
+async function purgeTodosBefore(
+  deps: Deps,
+  familyId: string,
+  field: "deletedAt" | "doneAt",
+  ageMs: number,
+  shouldPurge: (doc: Doc) => boolean,
+): Promise<number> {
+  const { fs } = deps;
+  const docs = await fs.runQuery(`families/${familyId}`, {
+    from: [{ collectionId: "todos" }],
+    where: fieldFilter(field, "LESS_THAN", new Date(deps.now().getTime() - ageMs)),
+    select: { fields: [{ fieldPath: "deleted" }, { fieldPath: "done" }] },
+  });
+  // 削除の直前に印を確かめ、読んだ後に書き換わっていたら消さない
+  const writes = docs
+    .filter(shouldPurge)
+    .map((d) => ({ ...fs.delete(d.path), currentDocument: { updateTime: d.updateTime } }));
+  for (let i = 0; i < writes.length; i += 400) {
+    await fs.commit(writes.slice(i, i + 400));
+  }
+  return writes.length;
 }

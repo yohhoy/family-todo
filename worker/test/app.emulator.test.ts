@@ -3,7 +3,7 @@
  * `npm run test:emulator` で実行する（エミュレータが FIRESTORE_EMULATOR_HOST を設定する）。
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { type Deps, handleRequest, purgeDeletedTodos } from "../src/app";
+import { type Deps, handleRequest, purgeOldTodos } from "../src/app";
 import { Firestore, SERVER_TIME } from "../src/firestore";
 import type { VerifiedUser } from "../src/jwt";
 
@@ -321,7 +321,7 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     const familyId = await createFamily();
     const deletedAt = new Date(now.getTime() - 31 * 24 * 3600 * 1000);
     await createTodos(familyId, 401, { deleted: true, deletedAt }); // 400件ずつ消すので2回に分かれる
-    expect(await purgeDeletedTodos(deps)).toBe(401);
+    expect(await purgeOldTodos(deps)).toBe(401);
     expect(await fs.runQuery(`families/${familyId}`, { from: [{ collectionId: "todos" }] })).toEqual([]);
   });
 
@@ -342,10 +342,30 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
       // deletedAt が古くても、削除の印が無ければ消さない（削除の直前に deleted を確かめる、設計書12章）
       fs.set(`${todos}/unmarked`, { deleted: false, deletedAt: new Date(now.getTime() - 31 * day) }),
     ]);
-    expect(await purgeDeletedTodos(deps)).toBe(1);
+    expect(await purgeOldTodos(deps)).toBe(1);
     expect(await fs.get(`${todos}/old`)).toBeNull();
     expect(await fs.get(`${todos}/recent`)).not.toBeNull();
     expect(await fs.get(`${todos}/alive`)).not.toBeNull();
     expect(await fs.get(`${todos}/unmarked`)).not.toBeNull();
+  });
+
+  it("purges todos done more than 90 days ago", async () => {
+    const familyId = await createFamily();
+    const todos = `families/${familyId}/todos`;
+    const ago = (days: number) => new Date(now.getTime() - days * 24 * 3600 * 1000);
+    await fs.commit([
+      fs.set(`${todos}/old`, { done: true, doneAt: ago(91), deleted: false, deletedAt: null }),
+      fs.set(`${todos}/recent`, { done: true, doneAt: ago(89), deleted: false, deletedAt: null }),
+      // 作成がどれだけ古くても、未完了なら消さない
+      fs.set(`${todos}/open`, { done: false, doneAt: null, createdAt: ago(400), deleted: false, deletedAt: null }),
+      // doneAt が古くても、完了でなければ消さない
+      fs.set(`${todos}/undone`, { done: false, doneAt: ago(91), deleted: false, deletedAt: null }),
+      // 削除したものは、完了が古くても削除から30日は残す
+      fs.set(`${todos}/deleted`, { done: true, doneAt: ago(91), deleted: true, deletedAt: ago(1) }),
+      // 両方の条件に当たっても、1件として数える
+      fs.set(`${todos}/both`, { done: true, doneAt: ago(91), deleted: true, deletedAt: ago(31) }),
+    ]);
+    expect(await purgeOldTodos(deps)).toBe(2);
+    expect((await fs.listIds(todos)).sort()).toEqual(["deleted", "open", "recent", "undone"]);
   });
 });

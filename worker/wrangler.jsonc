@@ -4,7 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
-  // 削除から30日を過ぎた TODO の物理削除。UTC 18:00 = 日本時間 3:00（設計書12章）
+  // 削除から30日、完了から90日を過ぎた TODO の物理削除。UTC 18:00 = 日本時間 3:00（設計書12章）
   "triggers": {
     "crons": ["0 18 * * *"]
   }
