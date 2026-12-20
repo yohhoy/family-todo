@@ -143,13 +143,19 @@ fun TodoListScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            PrimaryScrollableTabRow(selectedTabIndex = targets.indexOf(target), edgePadding = 8.dp) {
+            PrimaryScrollableTabRow(selectedTabIndex = targets.indexOf(target), edgePadding = 8.dp, minTabWidth = 0.dp) {
                 for (t in targets) {
                     Tab(
                         selected = t == target,
                         onClick = { onSelect(t) },
-                        text = { Text(targetName(context, state, t), maxLines = 1) },
-                    )
+                    ) {
+                        // text スロットは左右16dpずつ取って隙間が広いので、content で10dpにする
+                        Text(
+                            targetName(context, state, t),
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+                        )
+                    }
                 }
             }
             val rows = Ordering.rows(state, target, mode, today, now, collator)
