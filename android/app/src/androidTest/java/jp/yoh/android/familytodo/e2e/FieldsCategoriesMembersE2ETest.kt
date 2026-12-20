@@ -84,20 +84,27 @@ class FieldsCategoriesMembersE2ETest {
             val familyId = signInAndCreateFamily()
             val me = appUser()
             Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
-            Backend.addTodoAs(me, familyId, "school", "seed", "Seed")
-            refresh(untilShown = "Seed")
+            tapRefresh()
 
-            compose.onNode(tab("School")).performClick()
+            openTab("School")
             addTodo("Notebook")
             val notebook = Backend.await(what = "Notebook の保存") { todo(familyId, "Notebook") }
             assertEquals("school", notebook["categoryId"])
             assertEquals(null, notebook["assigneeUid"])
 
-            compose.onNode(tab(s(R.string.target_mine))).performClick()
+            openTab(s(R.string.target_mine))
             addTodo("Call grandma")
             val call = Backend.await(what = "Call grandma の保存") { todo(familyId, "Call grandma") }
             assertEquals(me.uid, call["assigneeUid"])
             assertEquals("最後に使ったカテゴリ", "school", call["categoryId"])
+            assertEquals(false, call["important"])
+
+            openTab(s(R.string.target_important))
+            addTodo("Pay rent")
+            val rent = Backend.await(what = "Pay rent の保存") { todo(familyId, "Pay rent") }
+            assertEquals(true, rent["important"])
+            assertEquals(null, rent["assigneeUid"])
+            assertEquals("school", rent["categoryId"])
         }
     }
 
@@ -110,8 +117,8 @@ class FieldsCategoriesMembersE2ETest {
             val defaultId = Backend.list("families/$familyId/categories").keys.first()
             val me = appUser()
             Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
-            Backend.addTodoAs(me, familyId, "school", "seed", "Seed")
-            refresh(untilShown = "Seed")
+            tapRefresh()
+            compose.waitUntil(30_000) { exists(tab("School")) }
 
             openSettings()
             buttonBeside(R.string.category_rename, defaultName).performClick()

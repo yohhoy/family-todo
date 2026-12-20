@@ -12,11 +12,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
 
 private val json = Json {
     ignoreUnknownKeys = true
     encodeDefaults = false
     allowStructuredMapKeys = true
+    // 前の版の「すべて」など、今は無い表示対象は既定の対象として読む。
+    // 読めないと端末内の状態全体が壊れているとみなされ、未送信の操作の記録まで消える
+    serializersModule = SerializersModule {
+        polymorphicDefaultDeserializer(ViewTarget::class) { ViewTarget.Mine.serializer() }
+    }
 }
 
 internal object LocalStateSerializer : Serializer<LocalState> {

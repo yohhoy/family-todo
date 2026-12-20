@@ -116,20 +116,20 @@ class MergeTest {
     }
 
     @Test
-    fun widgetsShowingARemovedCategoryFallBackToAll() {
+    fun widgetsShowingARemovedCategoryFallBackToMine() {
         val withWidgets = before.copy(
             settings = DeviceSettings(
                 sortMode = SortMode.TITLE_ASC,
                 widgetTargets = mapOf(
                     1 to ViewTarget.OfCategory("c1"),
                     2 to ViewTarget.OfCategory("c2"),
-                    3 to ViewTarget.Mine,
+                    3 to ViewTarget.Important,
                 ),
             ),
         )
         val s = withWidgets.merged(fetched(emptyList(), full = false, categories = listOf(c1)), now, zone)
         assertEquals(
-            mapOf(1 to ViewTarget.OfCategory("c1"), 2 to ViewTarget.All, 3 to ViewTarget.Mine),
+            mapOf(1 to ViewTarget.OfCategory("c1"), 2 to ViewTarget.Mine, 3 to ViewTarget.Important),
             s.settings.widgetTargets,
         )
         assertEquals(SortMode.TITLE_ASC, s.settings.sortMode)

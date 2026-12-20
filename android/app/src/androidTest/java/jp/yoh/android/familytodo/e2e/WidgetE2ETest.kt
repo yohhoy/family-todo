@@ -92,7 +92,7 @@ class WidgetE2ETest {
             val familyId = signInAndCreateFamily()
             val categoryId = Backend.list("families/$familyId/categories").keys.single()
             val papa = addFamilyMember("パパ")
-            place(ViewTarget.All)
+            place(ViewTarget.OfCategory(categoryId))
 
             Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
             tapRefreshUntil(By.text("Buy milk"))
@@ -139,6 +139,16 @@ class WidgetE2ETest {
             awaitCompose(hasText(s(R.string.title_hint)) and hasSetTextAction())
             submitAddSheet("Call grandma")
             assertEquals(uid(), Backend.await(what = "Call grandma の保存") { todoByTitle(familyId, "Call grandma") }["assigneeUid"])
+
+            tap(By.text(s(R.string.target_mine)))
+            awaitCompose(hasText(s(R.string.widget_choose_target)))
+            compose.onNodeWithText(s(R.string.target_important)).performClick()
+            find(By.text(s(R.string.target_important)))
+            tap(By.desc(s(R.string.add)))
+            awaitCompose(hasText(s(R.string.title_hint)) and hasSetTextAction())
+            submitAddSheet("Pay rent")
+            assertEquals(true, Backend.await(what = "Pay rent の保存") { todoByTitle(familyId, "Pay rent") }["important"])
+            find(By.text("Pay rent"))
         }
     }
 
@@ -163,7 +173,7 @@ class WidgetE2ETest {
             awaitCompose(schoolTab)
 
             // 切り替えるのは開いたときだけ。そのあと選んだタブは、画面を作り直しても保つ
-            compose.onNode(tab(s(R.string.target_mine))).performClick()
+            openTab(s(R.string.target_mine))
             compose.activityRule.scenario.recreate()
             awaitCompose(tab(s(R.string.target_mine)) and isSelected())
 
@@ -181,7 +191,7 @@ class WidgetE2ETest {
         with(app) {
             val familyId = signInAndCreateFamily()
             val categoryId = Backend.list("families/$familyId/categories").keys.single()
-            place(ViewTarget.All)
+            place(ViewTarget.OfCategory(categoryId))
             find(By.text(s(R.string.widget_empty)))
 
             goOffline()
@@ -203,7 +213,7 @@ class WidgetE2ETest {
             val familyId = signInAndCreateFamily()
             val categoryId = Backend.list("families/$familyId/categories").keys.single()
             val papa = addFamilyMember("パパ")
-            place(ViewTarget.All)
+            place(ViewTarget.OfCategory(categoryId))
             find(By.text(s(R.string.widget_empty)))
 
             Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
@@ -212,9 +222,9 @@ class WidgetE2ETest {
         }
     }
 
-    /** 表示中のカテゴリが削除されたら「すべて」に戻る（設計書5章） */
+    /** 表示中のカテゴリが削除されたら「自分の担当」に戻る（設計書5章） */
     @Test
-    fun deletedCategoryFallsBackToAll() {
+    fun deletedCategoryFallsBackToMine() {
         with(app) {
             val familyId = signInAndCreateFamily()
             val defaultId = Backend.list("families/$familyId/categories").keys.single()
@@ -226,8 +236,8 @@ class WidgetE2ETest {
                 "/categories/delete", appUser(),
                 JSONObject().put("categoryId", "school").put("moveToCategoryId", defaultId),
             )
-            tapRefreshUntil(By.text(s(R.string.target_all)))
-            assertEquals(ViewTarget.All, runBlocking { context.graph.store.current().settings.widgetTargets[id] })
+            tapRefreshUntil(By.text(s(R.string.target_mine)))
+            assertEquals(ViewTarget.Mine, runBlocking { context.graph.store.current().settings.widgetTargets[id] })
         }
     }
 
@@ -244,7 +254,7 @@ class WidgetE2ETest {
                 val familyId = signInAndCreateFamily()
                 val categoryId = Backend.list("families/$familyId/categories").keys.single()
                 val due = LocalDate.now()
-                place(ViewTarget.All)
+                place(ViewTarget.OfCategory(categoryId))
                 goOffline()
                 val twoHoursAgo = System.currentTimeMillis() - 2 * 3600_000
                 runBlocking {
@@ -290,10 +300,10 @@ class WidgetE2ETest {
             val titles = (1..10).map { "Task #$it." }
             titles.forEachIndexed { i, t -> Backend.addTodoAs(appUser(), familyId, categoryId, "t$i", t, order = i.toDouble()) }
             val density = context.resources.displayMetrics.density
-            place(ViewTarget.All, widthDp = widgets.minSize.width, heightDp = widgets.minSize.height)
+            place(ViewTarget.OfCategory(categoryId), widthDp = widgets.minSize.width, heightDp = widgets.minSize.height)
             tapRefreshUntil(By.text(titles.first()))
 
-            for (header in listOf(By.text(s(R.string.target_all)), By.desc(s(R.string.widget_open_app)), By.desc(s(R.string.refresh)), By.desc(s(R.string.add)))) {
+            for (header in listOf(By.text(defaultCategoryName(familyId)), By.desc(s(R.string.widget_open_app)), By.desc(s(R.string.refresh)), By.desc(s(R.string.add)))) {
                 val visible = find(header).visibleBounds
                 assertTrue("見出しが欠けている: $visible", visible.height() >= 16 * density && visible.width() >= 16 * density)
             }
@@ -315,7 +325,7 @@ class WidgetE2ETest {
             val due = LocalDate.now().toString()
             Backend.addTodoAs(appUser(), familyId, categoryId, "milk", "牛乳を買う", dueDate = due, assigneeUid = uid())
             refresh(untilShown = "牛乳を買う")
-            place(ViewTarget.All, widthDp = widgets.minSize.width)
+            place(ViewTarget.OfCategory(categoryId), widthDp = widgets.minSize.width)
             find(By.desc(s(R.string.important_off)))
             assertEquals("欠けているもの", emptyList<String>(), cutViews(titles = emptySet()))
         }
@@ -336,9 +346,9 @@ class WidgetE2ETest {
                 compose.activityRule.scenario.onActivity { scale = it.resources.configuration.fontScale }
                 scale == 2f
             }
-            place(ViewTarget.All)
+            place(ViewTarget.OfCategory(categoryId))
             find(By.desc(s(R.string.important_off)))
-            assertEquals("欠けているもの", emptyList<String>(), cutViews(titles = setOf("牛乳を買う", s(R.string.target_all))))
+            assertEquals("欠けているもの", emptyList<String>(), cutViews(titles = setOf("牛乳を買う", defaultCategoryName(familyId))))
         }
     }
 

@@ -13,8 +13,8 @@
     <string name="widget_sign_in">アプリを開いてサインインしてください</string>
 
     <!-- 表示対象 -->
-    <string name="target_all">すべて</string>
-    <string name="target_mine">自分の担当</string>
+    <string name="target_mine">👤自分</string>
+    <string name="target_important">⭐重要</string>
 
     <!-- ログイン・家族 -->
     <string name="sign_in_google">Googleでサインイン</string>

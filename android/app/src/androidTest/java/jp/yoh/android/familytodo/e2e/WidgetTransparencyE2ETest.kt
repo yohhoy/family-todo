@@ -60,7 +60,7 @@ class WidgetTransparencyE2ETest {
     @Test
     fun onlyTheBackgroundIsTransparentInLightAndDark() {
         app.signInAndCreateFamily()
-        widgets.place(ViewTarget.All)
+        widgets.place(ViewTarget.Mine)
         for (percent in listOf(0, 80)) {
             runBlocking { app.context.graph.repo.setWidgetTransparency(percent) }
             for (night in listOf(false, true)) {
@@ -88,12 +88,15 @@ class WidgetTransparencyE2ETest {
     @Test
     fun sliderAppliesToAllWidgets() {
         with(app) {
-            signInAndCreateFamily()
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
             runBlocking { context.graph.repo.setGraceSeconds(0) } // 追加の通知の作業を待たせない
             addTodo("Buy milk")
-            val ids = listOf(widgets.place(ViewTarget.All), widgets.addHidden(ViewTarget.Mine))
+            val ids = listOf(widgets.place(ViewTarget.OfCategory(categoryId)), widgets.addHidden(ViewTarget.Mine))
             compose.activityRule.scenario.recreate() // 置き場からアプリの画面に戻す
-            compose.waitUntil(WidgetPlace.WAIT_MS) { runCatching { exists(row("Buy milk")) }.getOrDefault(false) }
+            compose.waitUntil(WidgetPlace.WAIT_MS) { runCatching { exists(tab(s(R.string.target_mine))) }.getOrDefault(false) }
+            openTab(defaultCategoryName(familyId)) // 置き場に替えたときに、選んだタブは失われている
+            compose.waitUntil(5_000) { exists(row("Buy milk")) }
             openSettings()
             compose.onNodeWithText(s(R.string.advanced)).performClick()
 

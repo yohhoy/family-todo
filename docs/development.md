@@ -165,7 +165,7 @@ scripts/e2e.sh -Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android
 `scripts/screenshots.sh [出力先]` で、主な画面を19枚撮る。出力先を省くと `~/Downloads/family-todo-screenshots-<日時>/`。所要時間は約1分。
 
 - E2E と同じく、手元のエミュレータにデモ用の家族と TODO を入れてから撮る。中身は `ScreenshotTour`（`android/app/src/androidTest/.../screenshots/`）
-- 撮るのは、ログイン、家族の作成、一覧（すべて・自分の担当・カテゴリ、完了直後と猶予期間の後、ダークモード）、並べ方、追加と編集のシート、履歴、設定、カテゴリの削除、ウィジェット（最小の大きさ、広げて全件、表示対象の選択、ダークモード）
+- 撮るのは、ログイン、家族の作成、一覧（自分の担当・重要・カテゴリ、完了直後と猶予期間の後、ダークモード）、並べ方、追加と編集のシート、履歴、設定、カテゴリの削除、ウィジェット（最小の大きさ、広げて全件、表示対象の選択、ダークモード）
 - ウィジェットは、テストの中の置き場（`WidgetPlace`）に出した本物を撮る。背景は単色で、ランチャーでの配置と見え方は手動で確かめる（`docs/test-plan.md`）
 - ふだんの E2E では、ScreenshotTour は skipped になる
 - README の画像（`docs/images/screenshots.png`）は、`17_widget_all_rows.png`（下の空きを切り、左右は中央に置く）と `10_edit_sheet.png`（編集シートの部分だけ）を、どちらも 1080×981 に切り出して横につなぎ、全体を幅 1200、128色に減らしたもの。高精細の画面でぼやけにくいよう、表示される幅より大きくしてある。画面を大きく変えたら差し替える

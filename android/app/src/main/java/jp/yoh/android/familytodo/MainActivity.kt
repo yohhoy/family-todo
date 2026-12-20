@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.ui.AppViewModel
 import jp.yoh.android.familytodo.ui.FamilyTodoTheme
 import jp.yoh.android.familytodo.ui.HistoryScreen
@@ -29,6 +30,7 @@ import jp.yoh.android.familytodo.ui.LoginScreen
 import jp.yoh.android.familytodo.ui.SettingsScreen
 import jp.yoh.android.familytodo.ui.SetupScreen
 import jp.yoh.android.familytodo.ui.TodoListScreen
+import jp.yoh.android.familytodo.ui.ViewTargetSaver
 
 private enum class Screen { LIST, HISTORY, SETTINGS }
 
@@ -88,10 +90,14 @@ private fun App(vm: AppViewModel) {
         !signedIn -> LoginScreen(vm, snackbar)
         s.familyId == null || s.notMember -> SetupScreen(vm, s, busy, snackbar)
         else -> {
+            // 一覧で選んだタブ。履歴や設定から戻っても保つよう、画面の切り替えの外で持つ
+            var selected by rememberSaveable(stateSaver = ViewTargetSaver) { mutableStateOf(ViewTarget.DEFAULT) }
             BackHandler(enabled = screen != Screen.LIST) { screen = Screen.LIST }
             when (screen) {
                 Screen.LIST -> TodoListScreen(
                     vm, s, refreshing, snackbar,
+                    selected = selected,
+                    onSelect = { selected = it },
                     onOpenHistory = {
                         vm.openHistory()
                         screen = Screen.HISTORY

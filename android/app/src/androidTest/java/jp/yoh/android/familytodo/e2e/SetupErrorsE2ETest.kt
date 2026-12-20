@@ -63,6 +63,7 @@ class SetupErrorsE2ETest {
 
             enterCode(invite())
             press(R.string.setup_join)
+            openTab(defaultCategoryName(familyId))
             compose.waitUntil(30_000) { exists(row("Buy milk")) }
         }
     }

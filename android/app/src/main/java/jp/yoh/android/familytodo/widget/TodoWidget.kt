@@ -147,7 +147,7 @@ internal fun WidgetContent(
         }
         return
     }
-    val target = state.settings.widgetTargets[appWidgetId] ?: ViewTarget.All
+    val target = state.settings.widgetTarget(appWidgetId)
     val rows = Ordering.rows(state, target, state.settings.sortMode, today, now, Ordering.titleComparator())
 
     Column(root) {
@@ -208,7 +208,7 @@ private fun Header(context: Context, appWidgetId: Int, state: LocalState, target
             contentDescription = context.getString(R.string.add),
             colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
             modifier = GlanceModifier.size(36.dp).padding(6.dp).clickable(
-                actionStartActivity<WidgetSheetActivity>(WidgetSheetActivity.addParams(target, state.uid)),
+                actionStartActivity<WidgetSheetActivity>(WidgetSheetActivity.addParams(appWidgetId)),
             ),
         )
     }

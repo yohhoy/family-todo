@@ -45,7 +45,7 @@ class LocalStoreTest {
                 sortMode = SortMode.TITLE_DESC,
                 graceSeconds = 3,
                 lastCategoryId = "c1",
-                widgetTargets = mapOf(1 to ViewTarget.All, 2 to ViewTarget.Mine, 3 to ViewTarget.OfCategory("c1")),
+                widgetTargets = mapOf(1 to ViewTarget.Mine, 2 to ViewTarget.Important, 3 to ViewTarget.OfCategory("c1")),
                 widgetTransparency = 40,
             ),
         )
@@ -62,6 +62,17 @@ class LocalStoreTest {
         // 未送信の操作に番号が無い版の記録も失わない
         assertEquals(mapOf("t1" to setOf(Field.DONE)), s.pending)
         assertEquals(emptyMap<String, Long>(), s.pendingSeq)
+    }
+
+    @Test
+    fun readsTheRemovedAllTargetAsMineWithoutLosingTheRest() {
+        // 「すべて」を選べた版の保存ファイル。読めないと、未送信の操作の記録まで消える
+        val all = """{"type":"jp.yoh.android.familytodo.data.ViewTarget.All"}"""
+        val category = """{"type":"jp.yoh.android.familytodo.data.ViewTarget.OfCategory","categoryId":"c1"}"""
+        val s = read("""{"uid":"u1","pending":{"t1":["done"]},"settings":{"graceSeconds":3,"widgetTargets":{"1":$all,"2":$category}}}""")
+        assertEquals(mapOf(1 to ViewTarget.Mine, 2 to ViewTarget.OfCategory("c1")), s.settings.widgetTargets)
+        assertEquals(3, s.settings.graceSeconds)
+        assertEquals(mapOf("t1" to setOf(Field.DONE)), s.pending)
     }
 
     @Test

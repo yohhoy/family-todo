@@ -27,9 +27,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.time.LocalDate
 import jp.yoh.android.familytodo.R
-import jp.yoh.android.familytodo.data.ViewTarget
-import jp.yoh.android.familytodo.data.initialAssigneeUid
-import jp.yoh.android.familytodo.data.initialCategoryId
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.ui.AddTodoSheet
 import jp.yoh.android.familytodo.ui.AppViewModel
@@ -48,9 +45,8 @@ class WidgetSheetActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val todoId = intent.getStringExtraOrNull(EXTRA_TODO_ID)
-        val categoryId = intent.getStringExtraOrNull(EXTRA_CATEGORY_ID)
-        val assignee = intent.getStringExtraOrNull(EXTRA_ASSIGNEE)
+        val todoId = intent.getStringExtra(Widgets.KEY_TODO_ID.name)
+        val appWidgetId = intent.getIntExtra(Widgets.KEY_APPWIDGET_ID.name, AppWidgetManager.INVALID_APPWIDGET_ID)
         setContent {
             FamilyTodoTheme {
                 val state by vm.state.collectAsStateWithLifecycle()
@@ -61,7 +57,7 @@ class WidgetSheetActivity : ComponentActivity() {
                 }
                 val today = LocalDate.now()
                 if (todoId == null) {
-                    AddTodoSheet(s, categoryId, assignee, today, onAdd = vm::add, onDismiss = ::finish)
+                    AddTodoSheet(s, s.settings.widgetTarget(appWidgetId), today, onAdd = vm::add, onDismiss = ::finish)
                 } else {
                     val todo = s.todos[todoId]
                     if (todo == null) {
@@ -81,23 +77,12 @@ class WidgetSheetActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val EXTRA_TODO_ID = "todoId"
-        private const val EXTRA_CATEGORY_ID = "categoryId"
-        private const val EXTRA_ASSIGNEE = "assignee"
+        /** 追加の初期値は、開いたウィジェットの表示対象に合わせる（設計書6章） */
+        fun addParams(appWidgetId: Int): ActionParameters = actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)
 
-        /** 追加の初期値は開いた場所に合わせる（設計書6章） */
-        fun addParams(target: ViewTarget, uid: String?): ActionParameters = actionParametersOf(
-            ActionParameters.Key<String>(EXTRA_CATEGORY_ID) to target.initialCategoryId.orEmpty(),
-            ActionParameters.Key<String>(EXTRA_ASSIGNEE) to target.initialAssigneeUid(uid).orEmpty(),
-        )
-
-        fun editParams(todoId: String): ActionParameters =
-            actionParametersOf(ActionParameters.Key<String>(EXTRA_TODO_ID) to todoId)
+        fun editParams(todoId: String): ActionParameters = actionParametersOf(Widgets.KEY_TODO_ID to todoId)
     }
 }
-
-/** Intent の空文字の extra は「指定なし」として扱う */
-private fun Intent.getStringExtraOrNull(key: String): String? = getStringExtra(key)?.takeIf { it.isNotEmpty() }
 
 /**
  * ウィジェットの表示対象の選択（設計書5章）。置くとき（設定用 Activity）と、見出しのタップの両方で開く。

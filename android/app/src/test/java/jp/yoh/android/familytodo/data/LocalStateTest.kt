@@ -29,8 +29,8 @@ class LocalStateTest {
     }
 
     @Test
-    fun newTodoFromAllOrMineTakesTheLastUsedCategory() {
-        for (target in listOf(ViewTarget.All, ViewTarget.Mine)) {
+    fun newTodoFromMineOrImportantTakesTheLastUsedCategory() {
+        for (target in listOf(ViewTarget.Mine, ViewTarget.Important)) {
             assertEquals("home", lastUsed("home").categoryIdForNew(target.initialCategoryId))
         }
     }
@@ -48,8 +48,15 @@ class LocalStateTest {
     @Test
     fun onlyTheMineTabAssignsTheNewTodoToMe() {
         assertEquals("me", ViewTarget.Mine.initialAssigneeUid("me"))
-        assertNull(ViewTarget.All.initialAssigneeUid("me"))
+        assertNull(ViewTarget.Important.initialAssigneeUid("me"))
         assertNull(ViewTarget.OfCategory("home").initialAssigneeUid("me"))
+    }
+
+    @Test
+    fun onlyTheImportantTabStarsTheNewTodo() {
+        assertEquals(true, ViewTarget.Important.initialImportant)
+        assertEquals(false, ViewTarget.Mine.initialImportant)
+        assertEquals(false, ViewTarget.OfCategory("home").initialImportant)
     }
 
     @Test
@@ -58,25 +65,25 @@ class LocalStateTest {
         assertEquals(listOf("gone", "shop", "home"), state.sortedCategories.map { it.id })
         assertEquals(listOf("shop", "home"), state.selectableCategories.map { it.id })
         assertEquals(
-            listOf(ViewTarget.All, ViewTarget.Mine, ViewTarget.OfCategory("shop"), ViewTarget.OfCategory("home")),
+            listOf(ViewTarget.Mine, ViewTarget.Important, ViewTarget.OfCategory("shop"), ViewTarget.OfCategory("home")),
             state.viewTargets,
         )
     }
 
     @Test
-    fun appOpensAtTheTabOfTheWidget() {
+    fun appOpensAtTheTargetOfTheWidget() {
         val targets = mapOf(
-            1 to ViewTarget.All,
-            2 to ViewTarget.Mine,
+            1 to ViewTarget.Mine,
+            2 to ViewTarget.Important,
             3 to ViewTarget.OfCategory("home"),
             4 to ViewTarget.OfCategory("gone"),
             5 to ViewTarget.OfCategory("missing"),
         )
         val s = state.copy(settings = DeviceSettings(widgetTargets = targets))
-        fun tab(appWidgetId: Int) = s.viewTargets[s.tabIndexForWidget(appWidgetId)]
+        fun tab(appWidgetId: Int) = s.shownTarget(s.settings.widgetTarget(appWidgetId))
         for (id in 1..3) assertEquals(targets[id], tab(id))
-        // 削除中か、もう無いカテゴリと、知らないウィジェットは「すべて」（設計書5章）
-        for (id in listOf(4, 5, 99)) assertEquals(ViewTarget.All, tab(id))
+        // 削除中か、もう無いカテゴリと、知らないウィジェットは「自分の担当」（設計書5章）
+        for (id in listOf(4, 5, 99)) assertEquals(ViewTarget.Mine, tab(id))
     }
 
     // ----- ウィジェットの背景の透過度（設計書5章） -----

@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -47,17 +48,22 @@ class ListHistoryCategoryE2ETest {
             val me = appUser()
             val defaultId = Backend.list("families/$familyId/categories").keys.first()
             Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
-            Backend.addTodoAs(me, familyId, defaultId, "b", "Banana", order = 1.0)
-            Backend.addTodoAs(me, familyId, "school", "a", "Apple", order = 2.0)
+            Backend.addTodoAs(me, familyId, defaultId, "b", "Banana", assigneeUid = me.uid, order = 1.0)
+            Backend.addTodoAs(me, familyId, "school", "a", "Apple", assigneeUid = me.uid, order = 2.0)
             Backend.addTodoAs(me, familyId, defaultId, "c", "Cherry", assigneeUid = me.uid, order = 3.0)
+            Backend.addTodoAs(me, familyId, "school", "d", "Durian", important = true, order = 4.0)
             refresh(untilShown = "Cherry")
-            assertEquals(listOf("Banana", "Apple", "Cherry"), shownInOrder())
+            compose.waitUntil(5_000) { shownInOrder() == listOf("Banana", "Cherry") }
 
-            compose.onNode(tab("School")).performClick()
-            compose.waitUntil(5_000) { shownInOrder() == listOf("Apple") }
-            compose.onNode(tab(s(R.string.target_mine))).performClick()
-            compose.waitUntil(5_000) { shownInOrder() == listOf("Cherry") }
-            compose.onNode(tab(s(R.string.target_all))).performClick()
+            openTab("School")
+            compose.waitUntil(5_000) { shownInOrder() == listOf("Durian", "Apple") }
+            // 「重要」は、担当者のいないものも出す。星を外しても、猶予期間のあいだは残る
+            openTab(s(R.string.target_important))
+            compose.waitUntil(5_000) { shownInOrder() == listOf("Durian") }
+            compose.onNode(button(R.string.important_on, "Durian")).performClick()
+            compose.waitUntil(5_000) { exists(button(R.string.important_off, "Durian")) }
+            compose.waitUntil(15_000) { shownInOrder().isEmpty() }
+            openTab(s(R.string.target_mine))
             compose.waitUntil(5_000) { shownInOrder() == listOf("Banana", "Apple", "Cherry") }
 
             selectSort(R.string.sort_title_asc)
@@ -98,12 +104,15 @@ class ListHistoryCategoryE2ETest {
             val me = appUser()
             Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
             Backend.addTodoAs(me, familyId, "school", "note", "Notebook")
-            refresh(untilShown = "Notebook")
+            tapRefresh()
+            openTab("School")
+            compose.waitUntil(5_000) { exists(row("Notebook")) }
             // 一度取得したあとに削除が途中で止まっても、次の取得で気づける
             Backend.markCategoryDeleting(familyId, "school")
             tapRefresh()
-            // 削除中のカテゴリはタブに出さない
+            // 削除中のカテゴリはタブに出さない。開いていたら「自分の担当」に戻る
             compose.waitUntil(30_000) { !exists(tab("School")) }
+            assertTrue(exists(tab(s(R.string.target_mine)) and isSelected()))
 
             openSettings()
             compose.onNodeWithText(s(R.string.category_resume_delete)).performClick()
@@ -128,7 +137,7 @@ class ListHistoryCategoryE2ETest {
     }
 
     private fun shownInOrder(): List<String> =
-        listOf("Apple", "Banana", "Cherry").filter { app.exists(app.row(it)) }.sortedBy { app.top(it) }
+        listOf("Apple", "Banana", "Cherry", "Durian").filter { app.exists(app.row(it)) }.sortedBy { app.top(it) }
 
     private fun selectSort(@StringRes item: Int) {
         compose.onNodeWithContentDescription(app.s(R.string.sort)).performClick()

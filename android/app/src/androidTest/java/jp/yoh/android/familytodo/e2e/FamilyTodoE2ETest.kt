@@ -4,6 +4,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -171,7 +172,7 @@ class FamilyTodoE2ETest {
             addTodo("Notebook")
             compose.onNode(row("Notebook")).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.delete))) }
-            // シートのカテゴリのチップ（一覧のタブと行にも同じ名前があるので、最後に描かれたもの）
+            // シートのカテゴリのチップ（一覧のタブにも同じ名前があるので、最後に描かれたもの）
             compose.onAllNodesWithText(defaultName).onLast().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("School").fetchSemanticsNodes().size >= 2 }
             compose.onAllNodesWithText("School").onLast().performClick()
@@ -196,7 +197,8 @@ class FamilyTodoE2ETest {
                 todo?.takeIf { gone && it["categoryId"] != schoolId }
             }
             device.pressBack()
-            compose.waitUntil(10_000) { exists(row("Notebook") and hasText(defaultName)) }
+            assertTrue(exists(tab(defaultName) and isSelected()))
+            compose.waitUntil(10_000) { exists(row("Notebook")) }
         }
     }
 

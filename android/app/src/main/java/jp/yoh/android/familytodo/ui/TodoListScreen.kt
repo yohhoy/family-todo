@@ -36,12 +36,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,10 +60,9 @@ import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.data.TodoGroup
 import jp.yoh.android.familytodo.data.TodoRow
 import jp.yoh.android.familytodo.data.ViewTarget
-import jp.yoh.android.familytodo.data.initialAssigneeUid
-import jp.yoh.android.familytodo.data.initialCategoryId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -82,8 +81,15 @@ fun rememberNow(state: LocalState): Long {
     return now
 }
 
+/** 画面の回転などで作り直されても、選んだタブを保つ */
+val ViewTargetSaver = Saver<ViewTarget, String>(
+    save = { Json.encodeToString(ViewTarget.serializer(), it) },
+    restore = { Json.decodeFromString(ViewTarget.serializer(), it) },
+)
+
 /**
- * TODO 一覧画面（設計書4章）。上部のタブで「すべて」「自分の担当」「各カテゴリ」を選ぶ。
+ * TODO 一覧画面（設計書4章）。上部のタブで「自分の担当」「重要」「各カテゴリ」を選ぶ。
+ * 選んだタブ [selected] は位置ではなく対象で受け取る。家族がカテゴリを並べ替えても、見ているタブが変わらないように。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +98,8 @@ fun TodoListScreen(
     state: LocalState,
     refreshing: Boolean,
     snackbar: SnackbarHostState,
+    selected: ViewTarget,
+    onSelect: (ViewTarget) -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -104,16 +112,14 @@ fun TodoListScreen(
     val reorderNeedsManual = stringResource(R.string.reorder_needs_manual)
     val switchToManual = stringResource(R.string.switch_to_manual)
     val overdueSortedByDate = stringResource(R.string.overdue_sorted_by_date)
-    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     val fromWidget = vm.openedFromWidget
     LaunchedEffect(fromWidget) {
         if (fromWidget != null) {
-            tabIndex = state.tabIndexForWidget(fromWidget)
+            onSelect(state.settings.widgetTarget(fromWidget))
             vm.openedFromWidget = null
         }
     }
-    if (tabIndex >= targets.size) tabIndex = 0
-    val target = targets[tabIndex]
+    val target = state.shownTarget(selected)
     val mode = state.settings.sortMode
 
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -138,11 +144,11 @@ fun TodoListScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 8.dp) {
-                targets.forEachIndexed { i, t ->
+            PrimaryScrollableTabRow(selectedTabIndex = targets.indexOf(target), edgePadding = 8.dp) {
+                for (t in targets) {
                     Tab(
-                        selected = i == tabIndex,
-                        onClick = { tabIndex = i },
+                        selected = t == target,
+                        onClick = { onSelect(t) },
                         text = { Text(targetName(context, state, t), maxLines = 1) },
                     )
                 }
@@ -181,8 +187,7 @@ fun TodoListScreen(
     if (adding) {
         AddTodoSheet(
             state = state,
-            initialCategoryId = target.initialCategoryId,
-            initialAssigneeUid = target.initialAssigneeUid(state.uid),
+            target = target,
             today = today,
             onAdd = vm::add,
             onDismiss = { adding = false },

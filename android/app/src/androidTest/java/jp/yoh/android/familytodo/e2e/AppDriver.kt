@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -43,6 +44,7 @@ import jp.yoh.android.familytodo.isOnline
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
+import org.junit.Assert.assertTrue
 
 /**
  * E2E とスクリーンショットで共有する、アプリの画面操作。
@@ -59,6 +61,7 @@ class AppDriver(private val compose: ComposeTestRule) {
 
     /**
      * エミュレータ用のアカウントでサインインし、家族を作って一覧画面まで進む。家族 ID を返す。
+     * 割当者のない TODO も見えるよう、既定のカテゴリのタブを開いておく（起動時は「自分の担当」）。
      * onLogin と onSetup は、ログイン画面と家族の作成画面が出たときに呼ぶ（スクリーンショット用）
      */
     fun signInAndCreateFamily(nickname: String = "ママ", onLogin: () -> Unit = {}, onSetup: () -> Unit = {}): String {
@@ -70,9 +73,16 @@ class AppDriver(private val compose: ComposeTestRule) {
         val familyId = Backend.get("users/${uid()}")!!["familyId"] as String
         // 猶予期間は最長（10秒）にして、エミュレータが遅くても期間中に確かめ終わるようにする
         runBlocking { context.graph.repo.setGraceSeconds(Limits.MAX_GRACE_SECONDS) }
-        // 既定のカテゴリが読み込まれるまで待つ（カテゴリのタブが出る）
-        compose.waitUntil(15_000) { exists(hasText(defaultCategoryName(familyId))) }
+        assertTrue("起動時は「自分の担当」", exists(tab(s(R.string.target_mine)) and isSelected()))
+        openTab(defaultCategoryName(familyId))
         return familyId
+    }
+
+    /** 一覧のタブを開く。カテゴリのタブは、読み込まれて出るまで待つ */
+    fun openTab(name: String) {
+        compose.waitUntil(30_000) { exists(tab(name)) }
+        compose.onNode(tab(name)).performScrollTo().performClick()
+        compose.waitUntil(5_000) { exists(tab(name) and isSelected()) }
     }
 
     /** エミュレータ用のアカウントでサインインし、家族の作成・参加の画面まで進む。email が null なら画面の初期値を使う */

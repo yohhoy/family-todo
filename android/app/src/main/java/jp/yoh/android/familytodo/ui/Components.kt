@@ -82,9 +82,9 @@ private fun starColor(): Color = if (isSystemInDarkTheme()) AppColors.StarDark e
 
 /** 表示対象の名前（タブ、ウィジェットの見出し、表示対象の選択で使う） */
 fun targetName(context: Context, state: LocalState, target: ViewTarget): String = when (target) {
-    ViewTarget.All -> context.getString(R.string.target_all)
     ViewTarget.Mine -> context.getString(R.string.target_mine)
-    is ViewTarget.OfCategory -> state.categories[target.categoryId]?.name ?: context.getString(R.string.target_all)
+    ViewTarget.Important -> context.getString(R.string.target_important)
+    is ViewTarget.OfCategory -> state.categories[target.categoryId]?.name ?: targetName(context, state, ViewTarget.DEFAULT)
 }
 
 /** "2026-12-18" → "12/18"（今年でなければ年も付ける） */

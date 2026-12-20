@@ -15,6 +15,7 @@ data class NewTodo(
     val categoryId: String,
     val assigneeUid: String? = null,
     val dueDate: String? = null,
+    val important: Boolean = false,
 )
 
 /** 編集シートで変えた項目。null の項目は変えない（割当者と期限日を外すときは [clearAssignee] などを使う） */
@@ -82,6 +83,7 @@ class TodoRepository(
                 title = title,
                 assigneeUid = input.assigneeUid,
                 dueDate = input.dueDate,
+                important = input.important,
                 order = Ordering.orderForNew(s),
                 createdBy = uid,
                 createdAt = now,

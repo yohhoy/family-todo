@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.e2e
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -54,6 +55,7 @@ class FamilyDevicesE2ETest {
             compose.onNode(hasText(s(R.string.setup_nickname)) and hasSetTextAction()).performTextReplacement("ぼく")
             compose.onNode(hasText(s(R.string.setup_code)) and hasSetTextAction()).performTextReplacement(code)
             compose.onNodeWithText(s(R.string.setup_join)).performScrollTo().performClick()
+            openTab(defaultCategoryName(familyId))
             compose.waitUntil(30_000) { exists(row("Buy milk")) }
 
             compose.onNode(row("Buy milk")).performClick()
@@ -83,6 +85,7 @@ class FamilyDevicesE2ETest {
             tapRefresh()
             compose.waitUntil(30_000) { exists(tab("Music")) && !exists(tab("School")) }
             compose.waitUntil(5_000) { bounds(tab("Music")).left < bounds(tab(defaultName)).left }
+            assertTrue("並べ替えられても、選んだタブは変わらない", exists(tab(defaultName) and isSelected()))
 
             compose.onNodeWithContentDescription(s(R.string.add)).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.assignee_none))) }
@@ -112,15 +115,17 @@ class FamilyDevicesE2ETest {
             val familyId = signInAndCreateFamily()
             val categoryId = Backend.list("families/$familyId/categories").keys.single()
             val papa = addFamilyMember("パパ")
-            Backend.addTodoAs(papa, familyId, categoryId, "star", "Star", important = true, order = 0.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "star", "Star", important = true, assigneeUid = uid(), order = 0.0)
             for ((i, t) in listOf("Apple", "Banana", "Cherry").withIndex()) {
-                Backend.addTodoAs(papa, familyId, categoryId, t.lowercase(), t, order = i + 1.0)
+                Backend.addTodoAs(papa, familyId, categoryId, t.lowercase(), t, assigneeUid = uid(), order = i + 1.0)
             }
             Backend.addCategoryAs(papa, familyId, "school", "School", order = 1.0)
-            Backend.addTodoAs(papa, familyId, "school", "math", "Math", order = 0.25)
+            Backend.addTodoAs(papa, familyId, "school", "math", "Math", assigneeUid = uid(), order = 0.25)
             // 完了済は完了の新しい順なので、Washed が上になる
-            Backend.addTodoAs(papa, familyId, categoryId, "paid", "Paid", done = true, order = 20.0)
-            Backend.addTodoAs(papa, familyId, categoryId, "washed", "Washed", done = true, order = 11.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "paid", "Paid", done = true, assigneeUid = uid(), order = 20.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "washed", "Washed", done = true, assigneeUid = uid(), order = 11.0)
+            // カテゴリをまたいで並ぶ「自分の担当」で動かす
+            openTab(s(R.string.target_mine))
             refresh(untilShown = "Washed")
             awaitOrder("Star", "Math", "Apple", "Banana", "Cherry", "Washed", "Paid")
 
@@ -140,8 +145,8 @@ class FamilyDevicesE2ETest {
             dragRow("Paid", rows = -1f)
             awaitOrder("Star", "Banana", "Cherry", "Math", "Apple", "Washed", "Paid")
 
-            // カテゴリのタブで動かしても、そこに出ていない TODO（Math）の順番は変わらず、「すべて」でも動かした先の2件の間に入る
-            compose.onNode(tab(defaultCategoryName(familyId))).performClick()
+            // カテゴリのタブで動かしても、そこに出ていない TODO（Math）の順番は変わらず、「自分の担当」でも動かした先の2件の間に入る
+            openTab(defaultCategoryName(familyId))
             compose.waitUntil(5_000) { !exists(row("Math")) }
             awaitOrder("Star", "Banana", "Cherry", "Apple")
             dragRow("Banana", rows = 1f)
@@ -152,7 +157,7 @@ class FamilyDevicesE2ETest {
             }
             assertEquals("出ていない TODO は書き換えない", 0.25, moved.getValue("math"), 0.0)
             assertEquals("完了済は動かせない", listOf(20.0, 11.0), listOf(moved["paid"], moved["washed"]))
-            compose.onNode(tab(s(R.string.target_all))).performClick()
+            openTab(s(R.string.target_mine))
             compose.waitUntil(5_000) { exists(row("Math")) }
             assertTrue(top("Cherry") < top("Banana") && top("Banana") < top("Apple"))
 

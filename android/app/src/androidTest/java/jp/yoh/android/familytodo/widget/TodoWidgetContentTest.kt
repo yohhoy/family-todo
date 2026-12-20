@@ -47,7 +47,7 @@ class TodoWidgetContentTest {
             todo("d", "項目 完了", 0.0) { it.copy(done = true, doneAt = now - 1000) },
             todo("e", "項目 学校", 4.0, category = "c2"),
         ).associateBy { it.id },
-        settings = DeviceSettings(widgetTargets = mapOf(7 to ViewTarget.OfCategory("c2"))),
+        settings = DeviceSettings(widgetTargets = mapOf(1 to ViewTarget.OfCategory("c1"), 7 to ViewTarget.OfCategory("c2"), 8 to ViewTarget.Important)),
     )
 
     /** 状態とウィジェットの見出しの状態を与えて中身を組み立て、assertions で確かめる */
@@ -64,17 +64,15 @@ class TodoWidgetContentTest {
 
     @Test
     fun rowsFollowTheListOrderUnderTheTargetName() = check(state) {
-        onNode(hasTextEqualTo(s(R.string.target_all))).assertExists()
         // 期限切れ → 重要 → その他 → 今日の完了（一覧画面と同じ並び）
         val rows = onAllNodes(hasText("項目"))
-        rows.assertCountEquals(5)
+        rows.assertCountEquals(4)
         rows[0].assert(hasTextEqualTo("項目 期限切れ"))
         rows[1].assert(hasTextEqualTo("項目 重要"))
         rows[2].assert(hasTextEqualTo("項目 その他"))
-        rows[3].assert(hasTextEqualTo("項目 学校"))
-        rows[4].assert(hasTextEqualTo("項目 完了"))
-        // カテゴリ名は行に出さない（設計書5章）
-        onAllNodes(hasText("買い物")).assertCountEquals(0)
+        rows[3].assert(hasTextEqualTo("項目 完了"))
+        // カテゴリ名は見出しだけで、行には出さない（設計書5章）
+        onAllNodes(hasText("買い物")).assertCountEquals(1)
     }
 
     @Test
@@ -82,6 +80,19 @@ class TodoWidgetContentTest {
         onNode(hasTextEqualTo("学校")).assertExists()
         onAllNodes(hasText("項目")).assertCountEquals(1)
         onNode(hasTextEqualTo("項目 学校")).assertExists()
+    }
+
+    @Test
+    fun importantTargetShowsStarredTodos() = check(state, appWidgetId = 8) {
+        onNode(hasTextEqualTo(s(R.string.target_important))).assertExists()
+        onAllNodes(hasText("項目")).assertCountEquals(1)
+        onNode(hasTextEqualTo("項目 重要")).assertExists()
+    }
+
+    @Test
+    fun widgetWithoutATargetShowsMine() = check(state, appWidgetId = 99) {
+        onNode(hasTextEqualTo(s(R.string.target_mine))).assertExists()
+        onNode(hasTextEqualTo(s(R.string.widget_empty))).assertExists()
     }
 
     @Test

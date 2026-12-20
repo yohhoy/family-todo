@@ -55,13 +55,17 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import jp.yoh.android.familytodo.R
-import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Limits
+import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.NewTodo
 import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.data.changedSince
 import jp.yoh.android.familytodo.data.changesFrom
+import jp.yoh.android.familytodo.data.initialAssigneeUid
+import jp.yoh.android.familytodo.data.initialCategoryId
+import jp.yoh.android.familytodo.data.initialImportant
 import jp.yoh.android.familytodo.data.limit
 import jp.yoh.android.familytodo.data.withChanges
 import kotlinx.serialization.json.Json
@@ -118,27 +122,27 @@ private fun ChipRow(content: @Composable () -> Unit) {
 /**
  * 追加シート（設計書6章）。タイトル欄にカーソルとキーボードを出し、キーボードの完了か「追加」で登録して閉じる。
  * タイトル欄の下に、カテゴリ・割当者・期限日の3つのチップを並べる。
+ * 初期値は、開いた場所の表示対象 [target] に合わせる。重要マークはシートでは選べない。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTodoSheet(
     state: LocalState,
-    initialCategoryId: String?,
-    initialAssigneeUid: String?,
+    target: ViewTarget,
     today: LocalDate,
     onAdd: (NewTodo) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
-    var categoryId by rememberSaveable { mutableStateOf(state.categoryIdForNew(initialCategoryId)) }
-    var assignee by rememberSaveable { mutableStateOf(initialAssigneeUid) }
+    var categoryId by rememberSaveable { mutableStateOf(state.categoryIdForNew(target.initialCategoryId)) }
+    var assignee by rememberSaveable { mutableStateOf(target.initialAssigneeUid(state.uid)) }
     var due by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
 
     fun submit() {
         val c = categoryId ?: return
         if (title.isBlank()) return
-        onAdd(NewTodo(title.trim(), c, assignee, due))
+        onAdd(NewTodo(title.trim(), c, assignee, due, target.initialImportant))
         onDismiss() // 1件ごとに閉じる
     }
 

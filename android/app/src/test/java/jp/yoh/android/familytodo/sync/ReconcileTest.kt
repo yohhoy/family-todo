@@ -156,7 +156,7 @@ class ReconcileTest {
         val (s, lost) = renamed.withReconciledCategory("c1", setOf(CategoryField.NAME), null)
         assertTrue(lost)
         assertTrue(s.categories.isEmpty())
-        assertEquals(ViewTarget.All, s.settings.widgetTargets[1])
+        assertEquals(ViewTarget.Mine, s.settings.widgetTargets[1])
         // すでに端末内に無ければ知らせない
         assertFalse(s.withReconciledCategory("c1", setOf(CategoryField.NAME), null).second)
     }

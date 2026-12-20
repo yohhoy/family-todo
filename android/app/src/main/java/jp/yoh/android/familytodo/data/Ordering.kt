@@ -40,9 +40,10 @@ object Ordering {
         }
     }
 
-    fun matches(todo: TodoItem, target: ViewTarget, uid: String?): Boolean = when (target) {
-        ViewTarget.All -> true
+    /** [grace] は猶予期間中の印（無ければ null）。重要を外した直後の行を「重要」に残すために使う（設計書6章） */
+    private fun matches(todo: TodoItem, target: ViewTarget, uid: String?, grace: GraceMark?): Boolean = when (target) {
         ViewTarget.Mine -> uid != null && todo.assigneeUid == uid
+        ViewTarget.Important -> todo.important || grace?.sortImportant == true
         is ViewTarget.OfCategory -> todo.categoryId == target.categoryId
     }
 
@@ -68,9 +69,10 @@ object Ordering {
 
         val keyed = state.todos.values
             .asSequence()
-            .filter { !it.deleted && matches(it, target, state.uid) }
-            .map { t ->
+            .filter { !it.deleted }
+            .mapNotNull { t ->
                 val g = state.grace[t.id]?.takeIf { it.until > now }
+                if (!matches(t, target, state.uid, g)) return@mapNotNull null
                 if (g != null) Keyed(t, g.sortDone, g.sortImportant, g.sortDoneAt) else Keyed(t, t.done, t.important, t.doneAt)
             }
             .filter { k ->

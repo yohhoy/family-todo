@@ -63,13 +63,19 @@ enum class SortMode { MANUAL, TITLE_ASC, TITLE_DESC }
 @Serializable
 sealed interface ViewTarget {
     @Serializable
-    data object All : ViewTarget
-
-    @Serializable
     data object Mine : ViewTarget
+
+    /** 重要マークの付いた TODO。担当者とカテゴリは問わない */
+    @Serializable
+    data object Important : ViewTarget
 
     @Serializable
     data class OfCategory(val categoryId: String) : ViewTarget
+
+    companion object {
+        /** 対象が決まっていないか、選べなくなったときの表示対象 */
+        val DEFAULT: ViewTarget get() = Mine
+    }
 }
 
 /** 追加シートのカテゴリの初期値。カテゴリを表示中ならそのカテゴリ（設計書6章） */
@@ -78,6 +84,10 @@ val ViewTarget.initialCategoryId: String?
 
 /** 追加シートの割当者の初期値。「自分の担当」を表示中なら自分（設計書6章） */
 fun ViewTarget.initialAssigneeUid(myUid: String?): String? = if (this == ViewTarget.Mine) myUid else null
+
+/** 追加する TODO に最初から重要マークを付けるか。「重要」を表示中なら付ける（設計書6章） */
+val ViewTarget.initialImportant: Boolean
+    get() = this == ViewTarget.Important
 
 /**
  * 完了・重要を切り替えた直後の猶予期間（設計書6章）。
@@ -96,13 +106,16 @@ data class GraceMark(
 data class DeviceSettings(
     val sortMode: SortMode = SortMode.MANUAL,
     val graceSeconds: Int = Limits.DEFAULT_GRACE_SECONDS,
-    /** 「すべて」「自分の担当」から追加するときのカテゴリ（設計書6章） */
+    /** 「自分の担当」「重要」から追加するときのカテゴリ（設計書6章） */
     val lastCategoryId: String? = null,
     /** ウィジェットごとの表示対象。キーは appWidgetId */
     val widgetTargets: Map<Int, ViewTarget> = emptyMap(),
     /** ウィジェットの背景の透過度（%）。0 は透かさない。すべてのウィジェットで共通（設計書5章） */
     val widgetTransparency: Int = 0,
 ) {
+    /** ウィジェットの表示対象 */
+    fun widgetTarget(appWidgetId: Int): ViewTarget = widgetTargets[appWidgetId] ?: ViewTarget.DEFAULT
+
     /** ウィジェットの背景の不透明度（1 は透かさない） */
     val widgetBackgroundAlpha: Float
         get() = (100 - normalizeWidgetTransparency(widgetTransparency)) / 100f
@@ -160,13 +173,12 @@ data class LocalState(
         return listOf(initialCategoryId, settings.lastCategoryId).firstOrNull { it in selectable } ?: selectable.firstOrNull()
     }
 
-    /** 一覧のタブとウィジェットで選べる表示対象: すべて、自分の担当、各カテゴリ（設計書4章・5章） */
+    /** 一覧のタブとウィジェットで選べる表示対象: 自分の担当、重要、各カテゴリ（設計書4章・5章） */
     val viewTargets: List<ViewTarget>
-        get() = listOf(ViewTarget.All, ViewTarget.Mine) + selectableCategories.map { ViewTarget.OfCategory(it.id) }
+        get() = listOf(ViewTarget.Mine, ViewTarget.Important) + selectableCategories.map { ViewTarget.OfCategory(it.id) }
 
-    /** ウィジェットからアプリを開いたときのタブ（[viewTargets] の位置）。ウィジェットと同じ対象。選べない対象なら「すべて」（設計書5章） */
-    fun tabIndexForWidget(appWidgetId: Int): Int =
-        viewTargets.indexOf(settings.widgetTargets[appWidgetId] ?: ViewTarget.All).coerceAtLeast(0)
+    /** 一覧に出す対象。選んだ対象が、カテゴリの削除などで選べなくなっていれば「自分の担当」（設計書4章） */
+    fun shownTarget(selected: ViewTarget): ViewTarget = if (selected in viewTargets) selected else ViewTarget.DEFAULT
 
     fun memberName(uid: String?): String? = when {
         uid == null -> null

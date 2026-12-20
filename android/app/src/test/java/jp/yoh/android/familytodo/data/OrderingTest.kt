@@ -21,7 +21,7 @@ class OrderingTest {
     private fun state(vararg todos: TodoItem, grace: Map<String, GraceMark> = emptyMap()) =
         LocalState(uid = "me", todos = todos.associateBy { it.id }, grace = grace)
 
-    private fun ids(s: LocalState, mode: SortMode = SortMode.MANUAL, target: ViewTarget = ViewTarget.All) =
+    private fun ids(s: LocalState, mode: SortMode = SortMode.MANUAL, target: ViewTarget = ViewTarget.OfCategory("c1")) =
         Ordering.rows(s, target, mode, today, now, collator, zone).map { it.todo.id }
 
     @Test
@@ -95,7 +95,7 @@ class OrderingTest {
             grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = false, sortDoneAt = null)),
         )
         assertEquals(listOf("a", "x", "b"), ids(s))
-        val rows = Ordering.rows(s, ViewTarget.All, SortMode.MANUAL, today, now + 5000, collator, zone)
+        val rows = Ordering.rows(s, ViewTarget.OfCategory("c1"), SortMode.MANUAL, today, now + 5000, collator, zone)
         assertEquals(listOf("a", "b", "x"), rows.map { it.todo.id })
     }
 
@@ -121,7 +121,7 @@ class OrderingTest {
             todo("imp", 3.0, { it.copy(important = true) }),
             grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = false, sortDoneAt = null)),
         )
-        val during = Ordering.rows(s, ViewTarget.All, SortMode.MANUAL, today, now, collator, zone)
+        val during = Ordering.rows(s, ViewTarget.OfCategory("c1"), SortMode.MANUAL, today, now, collator, zone)
         assertEquals(listOf("imp", "a", "x", "b"), during.map { it.todo.id })
         assertEquals(TodoGroup.OTHER, during.first { it.todo.id == "x" }.group)
         assertEquals(listOf("x", "imp", "a", "b"), ids(s.copy(grace = emptyMap())))
@@ -147,6 +147,32 @@ class OrderingTest {
         )
         assertEquals(listOf("mine"), ids(s, target = ViewTarget.Mine))
         assertEquals(listOf("theirs"), ids(s, target = ViewTarget.OfCategory("c2")))
+    }
+
+    @Test
+    fun importantTargetShowsStarredTodosOfEveryAssigneeAndCategory() {
+        val s = state(
+            todo("plain", 0.0, { it.copy(assigneeUid = "me") }),
+            todo("mine", 1.0, { it.copy(important = true, assigneeUid = "me") }),
+            todo("theirs", 2.0, { it.copy(important = true, assigneeUid = "you", categoryId = "c2") }),
+            todo("overdue", 3.0, { it.copy(important = true, dueDate = "2026-12-17") }),
+            todo("done", 4.0, { it.copy(important = true, done = true, doneAt = start + 1000) }),
+        )
+        assertEquals(listOf("overdue", "mine", "theirs", "done"), ids(s, target = ViewTarget.Important))
+    }
+
+    @Test
+    fun importantTargetKeepsAnUnstarredRowInPlaceUntilGraceExpires() {
+        // 誤って外しても、猶予期間のあいだは同じ場所で押し直せる（設計書6章）
+        val s = state(
+            todo("a", 0.0, { it.copy(important = true) }),
+            todo("x", 1.0),
+            todo("b", 2.0, { it.copy(important = true) }),
+            grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = true, sortDoneAt = null)),
+        )
+        assertEquals(listOf("a", "x", "b"), ids(s, target = ViewTarget.Important))
+        val after = Ordering.rows(s, ViewTarget.Important, SortMode.MANUAL, today, now + 5000, collator, zone)
+        assertEquals(listOf("a", "b"), after.map { it.todo.id })
     }
 
     @Test

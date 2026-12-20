@@ -62,24 +62,22 @@ class ScreenshotTour {
         with(app) {
             val familyId = signInAndCreateFamily(onLogin = { shot("01_login") }, onSetup = { shot("02_setup") })
             seedFamily(familyId)
+            openTab(s(R.string.target_mine))
             refresh(untilShown = MILK)
-            shot("03_list_all")
+            shot("03_tab_mine")
+            openTab(s(R.string.target_important))
+            compose.waitUntil(5_000) { exists(row(GYM)) && !exists(row(MILK)) }
+            shot("04_tab_important")
+            openTab(SHOP)
+            compose.waitUntil(5_000) { exists(row(PAPER)) }
+            shot("05_tab_category")
 
             // 完了は猶予期間のあいだその場に残り、過ぎると下の完了済へ移る
             compose.onNode(button(R.string.mark_done, PAPER)).performClick()
             compose.waitUntil(5_000) { exists(button(R.string.mark_undone, PAPER)) }
-            shot("04_list_grace")
-            compose.waitUntil(15_000) { top(PAPER) > top(GARBAGE) } // 未完了の最後の行より下
-            shot("05_list_done_moved")
-
-            compose.onNode(tab(s(R.string.target_mine))).performClick()
-            compose.waitUntil(5_000) { !exists(row(PAPER)) }
-            shot("06_tab_mine")
-            compose.onNode(tab(SCHOOL)).performClick()
-            compose.waitUntil(5_000) { exists(row(GYM)) && !exists(row(MILK)) }
-            shot("07_tab_category")
-            compose.onNode(tab(s(R.string.target_all))).performClick()
-            compose.waitUntil(5_000) { exists(row(MILK)) }
+            shot("06_list_grace")
+            compose.waitUntil(15_000) { top(PAPER) > top(DETERGENT) } // 未完了の最後の行より下
+            shot("07_list_done_moved")
 
             compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.sort_title_asc))) }
@@ -129,11 +127,13 @@ class ScreenshotTour {
         with(app) {
             val familyId = signInAndCreateFamily()
             seedFamily(familyId)
-            refresh(untilShown = MILK)
+            tapRefresh()
+            openTab(SHOP)
+            compose.waitUntil(5_000) { exists(row(MILK)) }
 
             val min = widgets.minSize
-            widgets.place(ViewTarget.All, min.width, min.height, background = WALLPAPER)
-            widgets.find(By.text(SHOES))
+            widgets.place(ViewTarget.OfCategory("shop"), min.width, min.height, background = WALLPAPER)
+            widgets.find(By.text(SHAMPOO))
             shotWidget("16_widget_min")
 
             widgets.resize(WIDE_DP, TALL_DP)
@@ -141,7 +141,7 @@ class ScreenshotTour {
             shotWidget("17_widget_all_rows")
 
             // 置くときに出る選択と同じ画面を、見出しのタップで開く
-            widgets.find(By.text(s(R.string.target_all))).click()
+            widgets.find(By.text(SHOP)).click()
             compose.waitUntil(15_000) { runCatching { exists(hasText(s(R.string.widget_choose_target))) }.getOrDefault(false) }
             shotWidget("18_widget_choose_target")
             compose.onNodeWithText(s(R.string.cancel)).performClick()
@@ -155,7 +155,7 @@ class ScreenshotTour {
                 }
                 night
             }
-            widgets.place(ViewTarget.All, WIDE_DP, TALL_DP, background = WALLPAPER)
+            widgets.place(ViewTarget.OfCategory("shop"), WIDE_DP, TALL_DP, background = WALLPAPER)
             widgets.find(By.text(BATTERY))
             shotWidget("19_widget_dark")
         }
@@ -196,6 +196,10 @@ class ScreenshotTour {
         add("t5", PRINT, "school", 5.0) { due = today.plusDays(3); assignee = papa.uid }
         add("t6", GARBAGE, default, 6.0) { due = today.plusDays(7) }
         add("t7", BATTERY, "shop", 7.0) { done = true }
+        add("t8", SHAMPOO, "shop", 8.0) { due = today.minusDays(1) }
+        add("t9", EGGS, "shop", 9.0) { important = true; assignee = papa.uid }
+        add("t10", TISSUE, "shop", 10.0) { due = today.plusDays(3); assignee = papa.uid }
+        add("t11", DETERGENT, "shop", 11.0) { due = today.plusDays(7) }
     }
 
     private class Todo(
@@ -216,8 +220,8 @@ class ScreenshotTour {
         val WALLPAPER = Color.rgb(0x7A, 0x93, 0x8C)
         const val WIDE_DP = 360f
         const val TALL_DP = 560f
-        const val SHOP = "買い物"
-        const val SCHOOL = "学校"
+        const val SHOP = "🛒買い物"
+        const val SCHOOL = "🏫学校"
         const val MILK = "牛乳を買う"
         const val SHOES = "上履きを洗う"
         const val GYM = "体操服を持たせる"
@@ -225,5 +229,9 @@ class ScreenshotTour {
         const val PRINT = "プリントに記名"
         const val GARBAGE = "粗大ごみの申し込み"
         const val BATTERY = "電池を買う"
+        const val SHAMPOO = "シャンプー"
+        const val EGGS = "卵"
+        const val TISSUE = "ティッシュ"
+        const val DETERGENT = "洗濯洗剤"
     }
 }
