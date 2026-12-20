@@ -17,14 +17,13 @@ import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.ui.formatDue
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 割当者と期限日、追加の初期値、カテゴリの管理、家族から外れた人の E2E。実行方法は FamilyTodoE2ETest と同じ */
+/** 割当者と期限日、カテゴリの管理、家族から外れた人の E2E。実行方法は FamilyTodoE2ETest と同じ */
 @RunWith(AndroidJUnit4::class)
 class FieldsCategoriesMembersE2ETest {
     @get:Rule
@@ -74,37 +73,6 @@ class FieldsCategoriesMembersE2ETest {
             Backend.await(what = "割当者と期限日の解除") {
                 todo(familyId, "Milk")?.takeIf { it["assigneeUid"] == null && it["dueDate"] == null }
             }
-        }
-    }
-
-    /** 追加の初期値は、開いていたタブに合わせる（設計書6章） */
-    @Test
-    fun newTodoStartsFromTheOpenTab() {
-        with(app) {
-            val familyId = signInAndCreateFamily()
-            val me = appUser()
-            Backend.addCategoryAs(me, familyId, "school", "School", order = 1.0)
-            tapRefresh()
-
-            openTab("School")
-            addTodo("Notebook")
-            val notebook = Backend.await(what = "Notebook の保存") { todo(familyId, "Notebook") }
-            assertEquals("school", notebook["categoryId"])
-            assertEquals(null, notebook["assigneeUid"])
-
-            openTab(s(R.string.target_mine))
-            addTodo("Call grandma")
-            val call = Backend.await(what = "Call grandma の保存") { todo(familyId, "Call grandma") }
-            assertEquals(me.uid, call["assigneeUid"])
-            assertEquals("最後に使ったカテゴリ", "school", call["categoryId"])
-            assertEquals(false, call["important"])
-
-            openTab(s(R.string.target_important))
-            addTodo("Pay rent")
-            val rent = Backend.await(what = "Pay rent の保存") { todo(familyId, "Pay rent") }
-            assertEquals(true, rent["important"])
-            assertEquals(null, rent["assigneeUid"])
-            assertEquals("school", rent["categoryId"])
         }
     }
 

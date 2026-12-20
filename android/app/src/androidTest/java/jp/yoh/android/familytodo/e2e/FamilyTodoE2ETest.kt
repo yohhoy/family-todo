@@ -1,14 +1,11 @@
 package jp.yoh.android.familytodo.e2e
 
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -160,16 +157,11 @@ class FamilyTodoE2ETest {
         with(app) {
             val familyId = signInAndCreateFamily()
             val defaultName = defaultCategoryName(familyId)
+            val defaultId = Backend.list("families/$familyId/categories").keys.single()
+            Backend.addCategoryAs(appUser(), familyId, "school", "School", order = 1.0)
+            Backend.addTodoAs(appUser(), familyId, defaultId, "note", "Notebook")
+            refresh(untilShown = "Notebook")
 
-            openSettings()
-            compose.onNodeWithText(s(R.string.category_add)).performClick()
-            compose.waitUntil(5_000) { exists(hasSetTextAction()) }
-            compose.onNode(hasSetTextAction()).performTextInput("School")
-            compose.onNodeWithText(s(R.string.ok)).performClick()
-            compose.waitUntil(5_000) { exists(hasText("School")) }
-            device.pressBack()
-
-            addTodo("Notebook")
             compose.onNode(row("Notebook")).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.delete))) }
             // シートのカテゴリのチップ（一覧のタブにも同じ名前があるので、最後に描かれたもの）
@@ -177,11 +169,7 @@ class FamilyTodoE2ETest {
             compose.waitUntil(5_000) { compose.onAllNodesWithText("School").fetchSemanticsNodes().size >= 2 }
             compose.onAllNodesWithText("School").onLast().performClick()
             closeSheet()
-            val schoolId = Backend.await(what = "カテゴリの変更") {
-                todoByTitle(familyId, "Notebook")?.get("categoryId")?.takeIf { id ->
-                    Backend.get("families/$familyId/categories/$id")?.get("name") == "School"
-                } as String?
-            }
+            Backend.await(what = "カテゴリの変更") { todoByTitle(familyId, "Notebook")?.takeIf { it["categoryId"] == "school" } }
 
             openSettings()
             compose.waitUntil(5_000) { exists(hasText("School")) }
@@ -193,8 +181,8 @@ class FamilyTodoE2ETest {
 
             Backend.await(what = "TODO の移動とカテゴリの削除") {
                 val todo = todoByTitle(familyId, "Notebook")
-                val gone = Backend.get("families/$familyId/categories/$schoolId") == null
-                todo?.takeIf { gone && it["categoryId"] != schoolId }
+                val gone = Backend.get("families/$familyId/categories/school") == null
+                todo?.takeIf { gone && it["categoryId"] == defaultId }
             }
             device.pressBack()
             assertTrue(exists(tab(defaultName) and isSelected()))

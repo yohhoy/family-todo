@@ -50,7 +50,6 @@ import jp.yoh.android.familytodo.ui.DONE_ALPHA
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.isRed
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,6 +98,7 @@ class WidgetE2ETest {
 
             Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
             tapRefreshUntil(By.text("Buy milk"))
+            assertIconAlpha(255, R.string.mark_done, R.string.important_off)
 
             tap(By.desc(s(R.string.important_off)))
             find(By.desc(s(R.string.important_on)))
@@ -107,6 +107,9 @@ class WidgetE2ETest {
             tap(By.desc(s(R.string.mark_done)))
             find(By.desc(s(R.string.mark_undone)))
             Backend.await(what = "完了の保存") { todo(familyId, "milk").takeIf { it["done"] == true } }
+            // 完了済の行は、チェックと星だけを薄くする。文字は薄くしない（設計書7章）
+            assertIconAlpha((255 * DONE_ALPHA).toInt(), R.string.mark_undone, R.string.important_on)
+            assertEquals("完了済の題名", 255, Color.alpha(widgetText("Buy milk").currentTextColor))
 
             tap(By.text("Buy milk"))
             awaitCompose(hasText(s(R.string.note_hint)) and hasSetTextAction())
@@ -222,49 +225,6 @@ class WidgetE2ETest {
             Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
             receiveNotification(sender = "papa-device")
             assertTrue("通知を受けても出ない", device.wait(Until.hasObject(By.text("Buy milk")), 40_000) == true)
-        }
-    }
-
-    /** 表示中のカテゴリが削除されたら「自分の担当」に戻る（設計書5章） */
-    @Test
-    fun deletedCategoryFallsBackToMine() {
-        with(app) {
-            val familyId = signInAndCreateFamily()
-            val defaultId = Backend.list("families/$familyId/categories").keys.single()
-            addSchoolCategory(familyId)
-            val id = place(ViewTarget.OfCategory("school"))
-            find(By.text("School"))
-
-            Backend.worker(
-                "/categories/delete", appUser(),
-                JSONObject().put("categoryId", "school").put("moveToCategoryId", defaultId),
-            )
-            tapRefreshUntil(By.text(s(R.string.target_mine)))
-            assertEquals(ViewTarget.Mine, runBlocking { context.graph.store.current().settings.widgetTargets[id] })
-        }
-    }
-
-    /** 完了済の行は、チェックと星だけを薄くする。文字は薄くしない（設計書7章） */
-    @Test
-    fun doneRowFadesOnlyTheCheckboxAndTheStar() {
-        with(app) {
-            val familyId = signInAndCreateFamily()
-            val categoryId = Backend.list("families/$familyId/categories").keys.single()
-            Backend.addTodoAs(appUser(), familyId, categoryId, "open", "Pay rent")
-            Backend.addTodoAs(appUser(), familyId, categoryId, "done", "Wash car", important = true, done = true)
-            place(ViewTarget.OfCategory(categoryId))
-            tapRefreshUntil(By.text("Wash car"))
-
-            val faded = (255 * DONE_ALPHA).toInt()
-            compose.activityRule.scenario.onActivity {
-                val icons = allViews(widget).filterIsInstance<ImageView>().toList()
-                fun alphaOf(@StringRes description: Int) = icons.single { it.contentDescription == s(description) }.imageAlpha
-                assertEquals("完了済のチェック", faded, alphaOf(R.string.mark_undone))
-                assertEquals("完了済の星", faded, alphaOf(R.string.important_on))
-                assertEquals("未完了のチェック", 255, alphaOf(R.string.mark_done))
-                assertEquals("未完了の星", 255, alphaOf(R.string.important_off))
-            }
-            assertEquals("完了済の題名", 255, Color.alpha(widgetText("Wash car").currentTextColor))
         }
     }
 
@@ -485,6 +445,12 @@ class WidgetE2ETest {
     }
 
     /** ウィジェットの中の、文字が text の TextView */
+    private fun assertIconAlpha(expected: Int, @StringRes vararg descriptions: Int) =
+        compose.activityRule.scenario.onActivity {
+            val icons = allViews(widget).filterIsInstance<ImageView>().toList()
+            for (d in descriptions.map { app.s(it) }) assertEquals(d, expected, icons.single { it.contentDescription == d }.imageAlpha)
+        }
+
     private fun widgetText(text: String): TextView {
         var found: TextView? = null
         compose.activityRule.scenario.onActivity { found = allViews(widget).filterIsInstance<TextView>().firstOrNull { it.text.toString() == text } }

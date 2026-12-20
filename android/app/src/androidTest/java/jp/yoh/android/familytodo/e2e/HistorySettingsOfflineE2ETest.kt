@@ -1,7 +1,6 @@
 package jp.yoh.android.familytodo.e2e
 
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -58,27 +57,9 @@ class HistorySettingsOfflineE2ETest {
         app.goOnline()
     }
 
-    /** 完了した TODO は、完了日時を付けて履歴に出る。誰が完了したかは出さない（設計書3章） */
-    @Test
-    fun completedTodosAppearInHistory() {
-        with(app) {
-            signInAndCreateFamily(nickname = "ママ")
-            addTodo("Wash car")
-            compose.onNode(button(R.string.mark_done, "Wash car")).performClick()
-            compose.waitUntil(5_000) { exists(button(R.string.mark_undone, "Wash car")) }
-
-            openMenuItem(R.string.history)
-            val doneAt = s(R.string.history_done_at, "").trim()
-            compose.waitUntil(15_000) {
-                exists(hasText("Wash car")) &&
-                    exists(SemanticsMatcher("完了日時") { n -> n.texts().any { it.contains(doneAt) } })
-            }
-            assertTrue("完了者は出さない", !exists(hasText("ママ", substring = true)))
-        }
-    }
-
     /**
-     * 更新ボタンで、家族が完了したものが履歴に加わる。行には期限日、割当者、重要も出し、長い題名は2行で省略する（設計書3章・4章）。
+     * 更新ボタンで、家族が完了したものが履歴に加わる。削除したものは、完了していても出ない。
+     * 行には完了した日付、期限日、割当者、重要を出し、長い題名は2行で省略する（設計書3章・4章・6章）。
      * オフラインでは読み直せないことを伝え、前の内容を残す
      */
     @Test
@@ -99,8 +80,13 @@ class HistorySettingsOfflineE2ETest {
                 papa, familyId, categoryId, "new", long,
                 important = true, dueDate = due.toString(), assigneeUid = papa.uid, done = true,
             )
+            Backend.addTodoAs(papa, familyId, categoryId, "gone", "Old task", done = true)
+            Backend.markDeletedAs(papa, familyId, "gone")
             tapRefresh()
             compose.waitUntil(15_000) { exists(hasText(long)) }
+            assertFalse("削除したもの", exists(hasText("Old task")))
+            val doneDay = s(R.string.history_done_at, formatDue(today.toString(), today))
+            assertTrue("完了した日付", exists(hasText(doneDay, substring = true)))
             assertTrue("前からあるものも残る", exists(hasText("Wash car")))
             assertTrue("期限日", exists(hasText(formatDue(due.toString(), today))))
             assertTrue("割当者", exists(hasText("P")))

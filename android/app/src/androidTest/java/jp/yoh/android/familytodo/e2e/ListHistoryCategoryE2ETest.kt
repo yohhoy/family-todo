@@ -26,7 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 一覧のタブと並べ方、履歴に出さないもの、カテゴリの削除の再開の E2E。実行方法は FamilyTodoE2ETest と同じ */
+/** 一覧のタブと並べ方、カテゴリの削除の再開の E2E。実行方法は FamilyTodoE2ETest と同じ */
 @RunWith(AndroidJUnit4::class)
 class ListHistoryCategoryE2ETest {
     @get:Rule
@@ -40,7 +40,7 @@ class ListHistoryCategoryE2ETest {
         Backend.reset()
     }
 
-    /** タブでの絞り込みと、並べ方のメニュー（設計書4章） */
+    /** タブでの絞り込みと追加の初期値、並べ方のメニュー（設計書4章・6章） */
     @Test
     fun tabsFilterAndSortMenuReorders() {
         with(app) {
@@ -57,12 +57,15 @@ class ListHistoryCategoryE2ETest {
 
             openTab("School")
             compose.waitUntil(5_000) { shownInOrder() == listOf("Durian", "Apple") }
-            // 「重要」は、担当者のいないものも出す。星を外しても、猶予期間のあいだは残る
+            // 追加の初期値は、開いているタブに合わせる（設計書6章。対象ごとの初期値は LocalStateTest）
+            addTodo("Notebook")
+            val added = Backend.await(what = "Notebook の保存") {
+                Backend.list("families/$familyId/todos").values.firstOrNull { it["title"] == "Notebook" }
+            }
+            assertEquals(listOf("school", null), listOf(added["categoryId"], added["assigneeUid"]))
+            // 「重要」は、担当者のいないものも出す。星を外したあとの猶予期間は OrderingTest
             openTab(s(R.string.target_important))
             compose.waitUntil(5_000) { shownInOrder() == listOf("Durian") }
-            compose.onNode(button(R.string.important_on, "Durian")).performClick()
-            compose.waitUntil(5_000) { exists(button(R.string.important_off, "Durian")) }
-            compose.waitUntil(15_000) { shownInOrder().isEmpty() }
             openTab(s(R.string.target_mine))
             compose.waitUntil(5_000) { shownInOrder() == listOf("Banana", "Apple", "Cherry") }
 
@@ -74,23 +77,6 @@ class ListHistoryCategoryE2ETest {
             assertEquals(SortMode.TITLE_DESC, runBlocking { context.graph.store.current().settings.sortMode })
             selectSort(R.string.sort_manual)
             compose.waitUntil(5_000) { shownInOrder() == listOf("Banana", "Apple", "Cherry") }
-        }
-    }
-
-    /** 削除した TODO は、完了していても履歴に出ない（設計書6章・11章） */
-    @Test
-    fun deletedTodosAreNotInHistory() {
-        with(app) {
-            val familyId = signInAndCreateFamily()
-            val me = appUser()
-            val categoryId = Backend.list("families/$familyId/categories").keys.first()
-            Backend.addTodoAs(me, familyId, categoryId, "kept", "Wash car", done = true)
-            Backend.addTodoAs(me, familyId, categoryId, "gone", "Old task", done = true)
-            Backend.markDeletedAs(me, familyId, "gone")
-
-            openMenuItem(R.string.history)
-            compose.waitUntil(15_000) { exists(hasText("Wash car")) }
-            assertFalse(exists(hasText("Old task")))
         }
     }
 

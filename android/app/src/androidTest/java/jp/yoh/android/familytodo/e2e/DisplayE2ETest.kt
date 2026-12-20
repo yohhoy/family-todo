@@ -106,58 +106,43 @@ class DisplayE2ETest {
         }
     }
 
-    /** カテゴリの追加のダイアログは回転しても入力ごと残り、そのまま追加できる */
+    /** カテゴリの追加・名前変更・削除のダイアログは、回転しても入力と選択ごと残り、そのまま確定できる */
     @Test
-    fun rotatingKeepsTheAddCategoryDialog() {
-        with(app) {
-            val familyId = signInAndCreateFamily()
-            openSettings()
-            compose.onNodeWithText(s(R.string.category_add)).performScrollTo().performClick()
-            compose.waitUntil(5_000) { exists(hasSetTextAction()) }
-            compose.onNode(hasSetTextAction()).performTextInput("School")
-
-            rotate()
-            compose.waitUntil(10_000) { exists(hasSetTextAction() and hasText("School")) }
-            compose.onNodeWithText(s(R.string.ok)).performClick()
-            Backend.await(what = "カテゴリの追加") {
-                Backend.list("families/$familyId/categories").values.firstOrNull { it["name"] == "School" }
-            }
-        }
-    }
-
-    /** カテゴリの名前変更のダイアログは回転しても入力ごと残り、開いたカテゴリの名前が変わる */
-    @Test
-    fun rotatingKeepsTheRenameCategoryDialog() {
+    fun rotatingKeepsTheCategoryDialogs() {
         with(app) {
             val familyId = signInWithSchoolCategory()
+            val defaultName = defaultCategoryName(familyId)
             openSettings()
+
+            compose.onNodeWithText(s(R.string.category_add)).performScrollTo().performClick()
+            compose.waitUntil(5_000) { exists(hasSetTextAction()) }
+            compose.onNode(hasSetTextAction()).performTextInput("Music")
+            rotate()
+            compose.waitUntil(10_000) { exists(hasSetTextAction() and hasText("Music")) }
+            compose.onNodeWithText(s(R.string.ok)).performClick()
+            Backend.await(what = "カテゴリの追加") {
+                Backend.list("families/$familyId/categories").values.firstOrNull { it["name"] == "Music" }
+            }
+
+            // 開いたカテゴリの名前が変わる
+            compose.waitUntil(5_000) { !exists(hasSetTextAction()) }
             buttonBeside(R.string.category_rename, "School").performScrollTo().performClick()
             compose.waitUntil(5_000) { exists(hasSetTextAction()) }
             compose.onNode(hasSetTextAction()).performTextReplacement("Class")
-
             rotate()
             compose.waitUntil(10_000) { exists(hasSetTextAction() and hasText("Class")) }
             compose.onNodeWithText(s(R.string.ok)).performClick()
             Backend.await(what = "名前の変更") {
                 Backend.get("families/$familyId/categories/school")?.takeIf { it["name"] == "Class" }
             }
-        }
-    }
 
-    /** カテゴリの削除のダイアログは回転しても残り、選んだ移し先も変わらない */
-    @Test
-    fun rotatingKeepsTheDeleteCategoryDialog() {
-        with(app) {
-            val familyId = signInWithSchoolCategory()
-            val defaultName = defaultCategoryName(familyId)
-            openSettings()
+            // 移し先の初期値は先頭（Class）。それ以外を選んでおく
+            compose.waitUntil(5_000) { !exists(hasSetTextAction()) }
             categoryDeleteButton(defaultName).performScrollTo().performClick()
-            // 移し先の初期値は先頭（School）。それ以外を選んでおく
             val home = hasText("Home") and isSelectable()
             compose.waitUntil(5_000) { exists(home) }
             compose.onNode(home).performClick()
             compose.waitUntil(5_000) { exists(home and isSelected()) }
-
             rotate()
             compose.waitUntil(10_000) { exists(home and isSelected()) }
             assertTrue("削除するカテゴリ", exists(hasText(s(R.string.category_delete_title, defaultName))))
@@ -315,9 +300,11 @@ class DisplayE2ETest {
         assertTrue("「$text」が欠けている: ${node.boundsInRoot} / ${node.size}", node.boundsInRoot.height >= node.size.height - 1)
     }
 
+    /** 縦なら横に、横なら縦にする */
     private fun rotate() {
-        app.device.setOrientationLandscape()
-        compose.waitUntil(10_000) { activityConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE }
+        val before = activityConfiguration().orientation
+        if (before == Configuration.ORIENTATION_LANDSCAPE) app.device.setOrientationPortrait() else app.device.setOrientationLandscape()
+        compose.waitUntil(10_000) { activityConfiguration().orientation != before }
     }
 
     private fun activityConfiguration(): Configuration {
