@@ -7,6 +7,8 @@
 #   scripts/check.sh all        # full と e2e
 #   scripts/check.sh all --wait # 別のセッションがエミュレータを使っていたら、空くまで待つ（付けなければ 75 で終わる）
 #
+# full と all は、8080 番が使用中（動作確認用の Firebase エミュレータなど）なら、何もせずに失敗で終わる。
+#
 # どの段階を流すかの目安は CLAUDE.md の「確かめ方」。
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
@@ -22,6 +24,8 @@ done
 LEVEL="${LEVEL:-quick}"
 # quick はエミュレータを使わないので、ほかのテストと同時に流せる
 case "$LEVEL" in full|e2e|all) with_test_lock "$WAIT" "$0" "$LEVEL" ;; esac
+# 動かしたままのエミュレータがあると途中で失敗するので、時間のかかる段階の前に止める
+case "$LEVEL" in full|all) require_firestore_port_free || exit 1 ;; esac
 FAILED=()
 
 # run <名前> <コマンド...>: ログに出力し、失敗したら FAILED に積む

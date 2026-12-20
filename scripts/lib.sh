@@ -31,6 +31,23 @@ wait_firebase_emulators_gone() {
   done
 }
 
+# full と all は自分で Firebase エミュレータを起動するので、8080 番（Firestore）が空いているかを先に調べる。
+# 直前に止めたエミュレータがポートを放すところかもしれないので、数秒だけ待つ。
+# 動かしたままのエミュレータは待っても空かないので、wait_firebase_emulators_gone（最長30秒）は使わない
+require_firestore_port_free() {
+  for _ in $(seq 1 5); do listening 8080 || return 0; sleep 1; done
+  listening 8080 || return 0
+  local pid
+  pid=$(lsof -nP -t -iTCP:8080 -sTCP:LISTEN 2>/dev/null | head -1)
+  {
+    echo "Error: 8080 番が使用中なので、Firebase エミュレータを使うテストを始められません"
+    if [ -n "$pid" ]; then echo "  使用中: PID $pid $(ps -o command= -p "$pid" | cut -c1-200)"; fi
+    echo "  対処: 動作確認用のエミュレータなら、使い終わってから止めて流し直す（TODO を残すなら、先に firebase emulators:export で書き出す）"
+    echo "        8080 番を使わない確認だけなら scripts/check.sh（quick）。e2e は動いているエミュレータを使い回す（中の TODO は消える）"
+  } >&2
+  return 1
+}
+
 # JUnit の XML がある場所を受け取り、スイートごとの件数と、失敗したテストの最初の数行を出す
 junit_summary() { python3 "$ROOT/scripts/junit_summary.py" "$@"; }
 
