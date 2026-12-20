@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalConfiguration
@@ -39,6 +40,21 @@ class TodoRowViewTest {
     fun starFollowsTheTheme() {
         assertEquals("ライト", setOf(AppColors.StarLight), starColors(dark = false))
         assertEquals("ダーク", setOf(AppColors.StarDark), starColors(dark = true))
+    }
+
+    /** 完了済の行は薄くする（設計書7章）。星の色が、背景と混ざった色になっているかで見る */
+    @Test
+    fun doneRowIsFaded() {
+        for (dark in listOf(false, true)) {
+            show(TodoItem(id = "t", categoryId = "c", title = "牛乳", important = true, done = true), dark)
+            val pixels = compose.onNodeWithContentDescription(compose.activity.getString(R.string.important_on)).captureToImage().toPixelMap()
+            val star = if (dark) AppColors.StarDark else AppColors.StarLight
+            val expected = star.copy(alpha = DONE_ALPHA).compositeOver(pixels[0, 0])
+            val center = pixels[pixels.width / 2, pixels.height / 2]
+            for ((name, e, a) in listOf(
+                Triple("赤", expected.red, center.red), Triple("緑", expected.green, center.green), Triple("青", expected.blue, center.blue),
+            )) assertEquals("dark=$dark $name", e, a, 0.02f)
+        }
     }
 
     /** 期限切れは赤で出す。今日が期限のものと、完了済は赤にしない（設計書7章） */

@@ -1,6 +1,8 @@
 package jp.yoh.android.familytodo.e2e
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -9,20 +11,25 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.ui.AppViewModel
+import jp.yoh.android.familytodo.ui.formatDue
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -67,6 +74,46 @@ class HistorySettingsOfflineE2ETest {
                     exists(SemanticsMatcher("完了日時") { n -> n.texts().any { it.contains(doneAt) } })
             }
             assertTrue("完了者は出さない", !exists(hasText("ママ", substring = true)))
+        }
+    }
+
+    /**
+     * 更新ボタンで、家族が完了したものが履歴に加わる。行には期限日、割当者、重要も出し、長い題名は2行で省略する（設計書3章・4章）。
+     * オフラインでは読み直せないことを伝え、前の内容を残す
+     */
+    @Test
+    fun refreshingHistoryShowsWhatTheFamilyCompleted() {
+        with(app) {
+            val familyId = signInAndCreateFamily(nickname = "ママ")
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            val papa = addFamilyMember("Papa")
+            Backend.addTodoAs(papa, familyId, categoryId, "old", "Wash car", done = true)
+            openMenuItem(R.string.history)
+            compose.waitUntil(15_000) { exists(hasText("Wash car")) }
+            assertFalse("重要でない行の☆は読み上げない", exists(hasContentDescription(s(R.string.important))))
+
+            val today = LocalDate.now()
+            val due = today.plusDays(40)
+            val long = "長い題名".repeat(12)
+            Backend.addTodoAs(
+                papa, familyId, categoryId, "new", long,
+                important = true, dueDate = due.toString(), assigneeUid = papa.uid, done = true,
+            )
+            tapRefresh()
+            compose.waitUntil(15_000) { exists(hasText(long)) }
+            assertTrue("前からあるものも残る", exists(hasText("Wash car")))
+            assertTrue("期限日", exists(hasText(formatDue(due.toString(), today))))
+            assertTrue("割当者", exists(hasText("P")))
+            assertTrue("重要", exists(hasContentDescription(s(R.string.important))))
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(long).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals("題名の行数", 2, layouts.single().lineCount)
+            assertTrue("題名の省略", layouts.single().isLineEllipsized(1))
+
+            goOffline()
+            tapRefresh()
+            compose.waitUntil(15_000) { exists(hasText(s(R.string.offline_cannot_refresh))) }
+            assertTrue("前の内容", exists(hasText(long)) && exists(hasText("Wash car")))
         }
     }
 

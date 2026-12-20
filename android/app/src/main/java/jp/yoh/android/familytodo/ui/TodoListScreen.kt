@@ -1,12 +1,6 @@
 package jp.yoh.android.familytodo.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -263,7 +256,9 @@ private fun TodoList(
             val canDrag = dragEnabled && row.group.reorderable
             ReorderableItem(reorderState, key = row.todo.id, enabled = canDrag) { isDragging ->
                 val lift by animateFloatAsState(if (isDragging) 1f else 0f, label = "lift")
-                val alpha by animateFloatAsState(if (draggedGroup.let { it == null || it == row.group }) 1f else DIMMED_ALPHA, label = "alpha")
+                // 完了済の行はもともと薄いので、重ねて薄くなりすぎないよう、その分を割り引く
+                val dimmed = if (row.todo.done) DIMMED_ALPHA / DONE_ALPHA else DIMMED_ALPHA
+                val alpha by animateFloatAsState(if (draggedGroup.let { it == null || it == row.group }) 1f else dimmed, label = "alpha")
                 Surface(
                     tonalElevation = LIFTED_ELEVATION * lift,
                     shadowElevation = LIFTED_ELEVATION * lift,
@@ -348,20 +343,6 @@ private fun SortMenu(mode: SortMode, onSelect: (SortMode) -> Unit) {
                 )
             }
         }
-    }
-}
-
-/** 取得中はボタンを回転表示にして押せなくする（設計書4章） */
-@Composable
-fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
-    val angle = if (refreshing) {
-        val t = rememberInfiniteTransition(label = "refresh")
-        t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle").value
-    } else {
-        0f
-    }
-    IconButton(onClick = onClick, enabled = !refreshing) {
-        Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh), modifier = Modifier.rotate(angle))
     }
 }
 

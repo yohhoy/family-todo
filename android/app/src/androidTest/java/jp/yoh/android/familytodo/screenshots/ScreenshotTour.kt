@@ -200,6 +200,8 @@ class ScreenshotTour {
         add("t9", EGGS, "shop", 9.0) { important = true; assignee = papa.uid }
         add("t10", TISSUE, "shop", 10.0) { due = today.plusDays(3); assignee = papa.uid }
         add("t11", DETERGENT, "shop", 11.0) { due = today.plusDays(7) }
+        // 完了済の行で、星、期限日、割当者の印も薄くなることを見るため
+        add("t12", BREAD, "shop", 12.0) { important = true; due = today; assignee = mama.uid; done = true }
     }
 
     private class Todo(
@@ -233,5 +235,6 @@ class ScreenshotTour {
         const val EGGS = "卵"
         const val TISSUE = "ティッシュ"
         const val DETERGENT = "洗濯洗剤"
+        const val BREAD = "食パン"
     }
 }

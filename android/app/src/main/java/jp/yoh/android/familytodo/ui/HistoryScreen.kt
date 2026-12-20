@@ -2,8 +2,6 @@ package jp.yoh.android.familytodo.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -34,8 +32,10 @@ import java.time.LocalDate
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -56,8 +56,19 @@ class HistoryPager(
     var failed by mutableStateOf(false)
         private set
 
-    /** チェックを外して、猶予期間が過ぎるのを待っている TODO の ID */
-    private val undoing = mutableStateMapOf<String, Job>()
+    /** 進行中の「続き」の読み込み。読み直すときは取りやめる */
+    private var loadJob: Job? = null
+
+    /** チェックを外して、猶予期間が過ぎるのを待っている TODO */
+    private val undoing = mutableStateMapOf<String, Undoing>()
+
+    private class Undoing(val todo: TodoItem, val job: Job)
+
+    /**
+     * 未完了に戻した TODO の、ID と元の完了日時。サーバーへ書き終わる前に読み直すと、まだ完了のまま届くので除く。
+     * その後に完了し直したものは完了日時が変わるので、除かれない
+     */
+    private val undone = mutableSetOf<Pair<String, Long?>>()
 
     fun isUndoing(id: String): Boolean = id in undoing
 
@@ -68,25 +79,29 @@ class HistoryPager(
     fun toggle(todo: TodoItem, graceSeconds: Int) {
         val waiting = undoing.remove(todo.id)
         when {
-            waiting != null -> waiting.cancel()
+            waiting != null -> waiting.job.cancel()
             graceSeconds <= 0 -> confirm(todo)
-            else -> undoing[todo.id] = scope.launch {
-                wait(graceSeconds * 1000L)
-                undoing.remove(todo.id)
-                confirm(todo)
-            }
+            else -> undoing[todo.id] = Undoing(
+                todo,
+                scope.launch {
+                    wait(graceSeconds * 1000L)
+                    undoing.remove(todo.id)
+                    confirm(todo)
+                },
+            )
         }
     }
 
     /** 猶予期間を待たずに確定する（履歴画面を離れたとき） */
     fun confirmAll() {
-        val ids = undoing.keys.toSet()
-        undoing.values.forEach { it.cancel() }
+        val waiting = undoing.values.toList()
         undoing.clear()
-        items.filter { it.id in ids }.forEach(::confirm)
+        waiting.forEach { it.job.cancel() }
+        waiting.forEach { confirm(it.todo) }
     }
 
     private fun confirm(todo: TodoItem) {
+        undone += todo.id to todo.doneAt
         items.removeAll { it.id == todo.id }
         onUndone(todo)
     }
@@ -94,25 +109,54 @@ class HistoryPager(
     fun loadMore() {
         if (loading || !hasMore) return
         loading = true
-        scope.launch {
+        loadJob = scope.launch {
             try {
-                val (page, last) = load(cursor)
-                items.addAll(page.filter { t -> items.none { it.id == t.id } })
-                cursor = last
-                hasMore = last != null
-                failed = false
+                read(cursor)
+            } catch (e: CancellationException) {
+                throw e // refresh() が引き継ぐので、読み込み中のままにする
             } catch (e: Exception) {
                 failed = true
-            } finally {
-                loading = false
             }
+            loading = false
         }
+    }
+
+    /**
+     * 最新のものから読み直す（更新ボタン。設計書4章）。読めなければ例外を投げ、前の内容を残す。
+     * 猶予期間の途中のものは確定してから読む。読み直した中に行が無いと、取り消せなくなるため
+     */
+    suspend fun refresh() {
+        confirmAll()
+        loading = true
+        loadJob?.cancelAndJoin()
+        try {
+            read(after = null)
+        } finally {
+            loading = false
+        }
+    }
+
+    /** after の続きを読んで足す。null なら最新のものから読み、読めたところで入れ替える */
+    private suspend fun read(after: DocumentSnapshot?) {
+        val (page, last) = load(after)
+        if (after == null) items.clear()
+        items.addAll(page.filter { t -> (t.id to t.doneAt) !in undone && items.none { it.id == t.id } })
+        cursor = last
+        hasMore = last != null
+        failed = false
     }
 }
 
-/** 履歴（設計書3章）。完了済を新しい順に20件ずつ、完了日時を付けて出す。チェックを外すと未完了に戻す（6章） */
+/** 履歴（設計書3章）。完了済を新しい順に20件ずつ、完了日を付けて出す。チェックを外すと未完了に戻す（6章） */
 @Composable
-fun HistoryScreen(pager: HistoryPager, state: LocalState, onBack: () -> Unit) {
+fun HistoryScreen(
+    pager: HistoryPager,
+    state: LocalState,
+    refreshing: Boolean,
+    snackbar: SnackbarHostState,
+    onRefresh: () -> Unit,
+    onBack: () -> Unit,
+) {
     val today = LocalDate.now()
     // 回転で作り直されたときは、読み込んだ分をそのまま出す
     LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.loadMore() }
@@ -125,24 +169,18 @@ fun HistoryScreen(pager: HistoryPager, state: LocalState, onBack: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { confirmOnLeave() }
     DisposableEffect(pager) { onDispose { confirmOnLeave() } }
 
-    BackScaffold(stringResource(R.string.history), onBack) { mod ->
+    BackScaffold(stringResource(R.string.history), onBack, snackbar, actions = { RefreshButton(refreshing, onRefresh) }) { mod ->
         LazyColumn(mod.fillMaxSize()) {
             items(pager.items, key = { it.id }) { t ->
-                val done = !pager.isUndoing(t.id)
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DoneCheckbox(done) { pager.toggle(t, state.settings.graceSeconds) }
-                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                        Text(t.title, style = MaterialTheme.typography.bodyLarge, textDecoration = if (done) TextDecoration.LineThrough else null)
-                        val category = state.categories[t.categoryId]?.name
-                        Text(
-                            listOfNotNull(category, t.doneAt?.let { stringResource(R.string.history_done_at, formatMillis(it)) }).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        t.dueDate?.let {
-                            Text(formatDue(it, today), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                val doneDay = t.doneAt?.let { stringResource(R.string.history_done_at, formatDoneDay(it, today)) }
+                // カテゴリ名が長くて省略されても完了日は見えるよう、完了日を先に出す
+                TodoRowFrame(
+                    t.copy(done = !pager.isUndoing(t.id)), state, today,
+                    subtitle = listOfNotNull(doneDay, state.categories[t.categoryId]?.name).joinToString(" · "),
+                    onToggleDone = { pager.toggle(t, state.settings.graceSeconds) },
+                ) {
+                    // 重要は表示だけで、ここでは変えられない。位置は一覧の星のボタンに合わせる
+                    StarIcon(t.important, if (t.important) stringResource(R.string.important) else null, Modifier.padding(horizontal = 12.dp))
                 }
                 HorizontalDivider()
             }

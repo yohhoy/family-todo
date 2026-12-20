@@ -1,26 +1,40 @@
 package jp.yoh.android.familytodo.ui
 
 import android.content.Context
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -30,23 +44,17 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.DueStatus
+import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.TopAppBar
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.limit
 
 /** 端末のライト・ダーク設定に合わせて切り替え、配色は端末の壁紙に合わせる（設計書7章） */
@@ -67,6 +75,9 @@ object AppColors {
     val StarLight = Color(0xFFF9A825)
     val StarDark = Color(0xFFFFD54F)
 }
+
+/** 完了済の行の不透明度（設計書7章）。ウィジェットでも使う */
+internal const val DONE_ALPHA = 0.75f
 
 /** 期限切れは赤、今日が期限はオレンジ（設計書7章） */
 @Composable
@@ -90,8 +101,15 @@ fun targetName(context: Context, state: LocalState, target: ViewTarget): String 
 /** "2026-12-18" → "12/18"（今年でなければ年も付ける） */
 fun formatDue(due: String, today: LocalDate): String {
     val d = runCatching { LocalDate.parse(due) }.getOrNull() ?: return due
-    return if (d.year == today.year) "${d.monthValue}/${d.dayOfMonth}" else "${d.year}/${d.monthValue}/${d.dayOfMonth}"
+    return formatDay(d, today)
 }
+
+/** 日時を、日付だけの形で（履歴の完了日） */
+internal fun formatDoneDay(ms: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String =
+    formatDay(Instant.ofEpochMilli(ms).atZone(zone).toLocalDate(), today)
+
+private fun formatDay(d: LocalDate, today: LocalDate): String =
+    if (d.year == today.year) "${d.monthValue}/${d.dayOfMonth}" else "${d.year}/${d.monthValue}/${d.dayOfMonth}"
 
 /** 割当者の頭文字（ニックネームの1文字目）。退出したメンバーは「?」 */
 fun initialOf(state: LocalState, uid: String?): String? {
@@ -128,8 +146,60 @@ fun DoneCheckbox(done: Boolean, onToggle: () -> Unit) {
 }
 
 /**
- * 一覧の1行（設計書4章）。左から、チェックボックス、タイトル（下にカテゴリ名）、期限日、割当者の頭文字、星（右端に固定）。
+ * TODO の行。一覧と履歴で使う。左から、チェックボックス、タイトル（下に小さい文字）、期限日、割当者の頭文字、重要マーク [star]。
+ * 完了済はタイトルに取り消し線を付けてグレーにし、期限の色分けをしない。長いタイトルは2行、下の文字は1行で省略する
  */
+@Composable
+internal fun TodoRowFrame(
+    todo: TodoItem,
+    state: LocalState,
+    today: LocalDate,
+    subtitle: String?,
+    onToggleDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    star: @Composable () -> Unit,
+) {
+    val gray = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        DoneCheckbox(todo.done, onToggleDone)
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(
+                todo.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+                color = if (todo.done) gray else MaterialTheme.colorScheme.onSurface,
+            )
+            if (!subtitle.isNullOrEmpty()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        todo.dueDate?.let { due ->
+            Text(
+                formatDue(due, today),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (todo.done) gray else dueColor(Ordering.dueStatus(due, today)),
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        initialOf(state, todo.assigneeUid)?.let { AssigneeBadge(it, Modifier.padding(horizontal = 4.dp)) }
+        star()
+    }
+}
+
+/** 重要マーク。オンは★、オフは☆（設計書7章） */
+@Composable
+internal fun StarIcon(important: Boolean, contentDescription: String?, modifier: Modifier = Modifier) {
+    Icon(
+        painterResource(if (important) R.drawable.ic_star else R.drawable.ic_star_border),
+        contentDescription = contentDescription,
+        tint = if (important) starColor() else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
+}
+
+/** 一覧の1行（設計書4章）。完了済は行全体を薄くする（7章） */
 @Composable
 fun TodoRowView(
     todo: TodoItem,
@@ -142,61 +212,49 @@ fun TodoRowView(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier
+    TodoRowFrame(
+        todo, state, today,
+        subtitle = if (showCategory) state.categories[todo.categoryId]?.name else null,
+        onToggleDone = onToggleDone,
+        modifier = modifier
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, hapticFeedbackEnabled = false)
-            .padding(start = 4.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .alpha(if (todo.done) DONE_ALPHA else 1f),
     ) {
-        DoneCheckbox(todo.done, onToggleDone)
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(
-                todo.title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = if (todo.done) TextDecoration.LineThrough else null,
-                color = if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
-            val category = state.categories[todo.categoryId]?.name
-            if (showCategory && category != null) {
-                Text(
-                    category,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        todo.dueDate?.let { due ->
-            Text(
-                formatDue(due, today),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (todo.done) MaterialTheme.colorScheme.onSurfaceVariant else dueColor(Ordering.dueStatus(due, today)),
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-        initialOf(state, todo.assigneeUid)?.let { AssigneeBadge(it, Modifier.padding(horizontal = 4.dp)) } ?: Spacer(Modifier.width(0.dp))
         IconButton(onClick = onToggleImportant) {
-            Icon(
-                painterResource(if (todo.important) R.drawable.ic_star else R.drawable.ic_star_border),
-                contentDescription = stringResource(if (todo.important) R.string.important_on else R.string.important_off),
-                tint = if (todo.important) starColor() else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            StarIcon(todo.important, stringResource(if (todo.important) R.string.important_on else R.string.important_off))
         }
     }
 }
 
 private val dateTime = DateTimeFormatter.ofPattern("M/d H:mm")
 
-/** 日時を「12/18 9:05」の形で（履歴の完了日時、招待コードの期限） */
+/** 日時を「12/18 9:05」の形で（招待コードの期限） */
 internal fun formatMillis(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateTime)
+
+/** 取得中はボタンを回転表示にして押せなくする（設計書4章） */
+@Composable
+fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
+    val angle = if (refreshing) {
+        val t = rememberInfiniteTransition(label = "refresh")
+        t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "angle").value
+    } else {
+        0f
+    }
+    IconButton(onClick = onClick, enabled = !refreshing) {
+        Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh), modifier = Modifier.rotate(angle))
+    }
+}
 
 /** 戻るボタン付きの画面の枠（履歴、設定） */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BackScaffold(title: String, onBack: () -> Unit, snackbar: SnackbarHostState? = null, content: @Composable (Modifier) -> Unit) {
+internal fun BackScaffold(
+    title: String,
+    onBack: () -> Unit,
+    snackbar: SnackbarHostState? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable (Modifier) -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -206,6 +264,7 @@ internal fun BackScaffold(title: String, onBack: () -> Unit, snackbar: SnackbarH
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
                 },
+                actions = actions,
             )
         },
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },

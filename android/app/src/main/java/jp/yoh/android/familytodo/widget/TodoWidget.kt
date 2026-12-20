@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.util.Log
 import android.util.TypedValue
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
@@ -48,6 +50,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import java.time.LocalDate
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
@@ -59,6 +62,7 @@ import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.Work
 import jp.yoh.android.familytodo.ui.AppColors
+import jp.yoh.android.familytodo.ui.DONE_ALPHA
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.initialOf
 import jp.yoh.android.familytodo.ui.targetName
@@ -220,59 +224,71 @@ private fun badgeSize(context: Context): Dp {
     return (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 22f, metrics) / metrics.density).dp.coerceAtLeast(22.dp)
 }
 
+/** 行のチェックボックスと星。完了済は薄くする（設計書7章） */
+@Composable
+private fun RowIcon(@DrawableRes icon: Int, description: String, color: ColorProvider, done: Boolean, onClick: Action) {
+    Image(
+        ImageProvider(icon),
+        contentDescription = description,
+        alpha = if (done) DONE_ALPHA else 1f,
+        colorFilter = ColorFilter.tint(color),
+        modifier = GlanceModifier.size(40.dp).padding(8.dp).clickable(onClick),
+    )
+}
+
 /** 1行: チェックボックス、タイトル、期限日、割当者の頭文字、星。行（チェックと星以外）のタップで編集シート */
 @Composable
 private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: LocalDate, target: ViewTarget) {
     val t = row.todo
     val idParam = actionParametersOf(Widgets.KEY_TODO_ID to t.id)
+    val colors = GlanceTheme.colors
     Row(
         GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)
             .clickable(actionStartActivity<WidgetSheetActivity>(WidgetSheetActivity.editParams(t.id))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(
-            ImageProvider(if (t.done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off),
-            contentDescription = context.getString(if (t.done) R.string.mark_undone else R.string.mark_done),
-            colorFilter = ColorFilter.tint(if (t.done) GlanceTheme.colors.primary else GlanceTheme.colors.onSurfaceVariant),
-            modifier = GlanceModifier.size(40.dp).padding(8.dp).clickable(actionRunCallback<ToggleDoneAction>(idParam)),
+        RowIcon(
+            if (t.done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off,
+            context.getString(if (t.done) R.string.mark_undone else R.string.mark_done),
+            if (t.done) colors.primary else colors.onSurfaceVariant,
+            t.done,
+            actionRunCallback<ToggleDoneAction>(idParam),
         )
         Text(
             t.title,
             maxLines = 2,
             style = TextStyle(
-                color = if (t.done) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface,
+                color = if (t.done) colors.onSurfaceVariant else colors.onSurface,
                 textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None,
                 fontSize = 14.sp,
             ),
             modifier = GlanceModifier.defaultWeight(),
         )
         t.dueDate?.let { due ->
+            val status = Ordering.dueStatus(due, today)
             val color = when {
-                t.done -> GlanceTheme.colors.onSurfaceVariant
-                else -> when (Ordering.dueStatus(due, today)) {
-                    DueStatus.OVERDUE -> GlanceTheme.colors.error
-                    DueStatus.TODAY -> ColorProvider(day = AppColors.DueTodayLight, night = AppColors.DueTodayDark)
-                    else -> GlanceTheme.colors.onSurfaceVariant
-                }
+                t.done -> colors.onSurfaceVariant
+                status == DueStatus.OVERDUE -> colors.error
+                status == DueStatus.TODAY -> ColorProvider(day = AppColors.DueTodayLight, night = AppColors.DueTodayDark)
+                else -> colors.onSurfaceVariant
             }
             Text(formatDue(due, today), style = TextStyle(color = color, fontSize = 12.sp), modifier = GlanceModifier.padding(horizontal = 4.dp))
         }
         initialOf(state, t.assigneeUid)?.let { initial ->
             val badge = badgeSize(context)
             Box(
-                GlanceModifier.size(badge).cornerRadius(badge / 2).background(GlanceTheme.colors.secondaryContainer),
+                GlanceModifier.size(badge).cornerRadius(badge / 2).background(colors.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(initial, style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 11.sp))
+                Text(initial, style = TextStyle(color = colors.onSecondaryContainer, fontSize = 11.sp))
             }
         }
-        Image(
-            ImageProvider(if (t.important) R.drawable.ic_star else R.drawable.ic_star_border),
-            contentDescription = context.getString(if (t.important) R.string.important_on else R.string.important_off),
-            colorFilter = ColorFilter.tint(
-                if (t.important) ColorProvider(day = AppColors.StarLight, night = AppColors.StarDark) else GlanceTheme.colors.onSurfaceVariant,
-            ),
-            modifier = GlanceModifier.size(40.dp).padding(8.dp).clickable(actionRunCallback<ToggleImportantAction>(idParam)),
+        RowIcon(
+            if (t.important) R.drawable.ic_star else R.drawable.ic_star_border,
+            context.getString(if (t.important) R.string.important_on else R.string.important_off),
+            if (t.important) ColorProvider(day = AppColors.StarLight, night = AppColors.StarDark) else colors.onSurfaceVariant,
+            t.done,
+            actionRunCallback<ToggleImportantAction>(idParam),
         )
     }
 }

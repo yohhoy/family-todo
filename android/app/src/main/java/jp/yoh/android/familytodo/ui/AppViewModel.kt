@@ -199,14 +199,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var openedFromWidget by mutableStateOf<Int?>(null)
 
     /** 手動更新（設計書4章）。定期更新と同じ取得処理をすぐに1回行う */
-    fun refresh() {
+    fun refresh() = refresh(then = {})
+
+    /** 履歴の更新ボタン（設計書4章）。一覧と同じ取得処理のあと、履歴も最新のものから読み直す */
+    fun refreshHistory() {
+        val pager = history
+        refresh(then = { pager.refresh() })
+    }
+
+    private fun refresh(then: suspend () -> Unit) {
         if (_refreshing.value) return
         viewModelScope.launch {
             _refreshing.value = true
             when (graph.sync.sync()) {
                 is SyncResult.Offline -> say(R.string.offline_cannot_refresh)
                 is SyncResult.Failed -> say(R.string.refresh_failed)
-                else -> Unit
+                else -> try {
+                    then()
+                } catch (e: Exception) {
+                    Log.w(TAG, "refresh failed: ${e.javaClass.simpleName}")
+                    say(R.string.refresh_failed)
+                }
             }
             Widgets.updateAll(getApplication())
             _refreshing.value = false

@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.e2e
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +12,7 @@ import android.widget.TextView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -44,6 +46,7 @@ import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.isOnline
 import jp.yoh.android.familytodo.sync.WidgetRedrawWorker
 import jp.yoh.android.familytodo.ui.AppViewModel
+import jp.yoh.android.familytodo.ui.DONE_ALPHA
 import jp.yoh.android.familytodo.ui.formatDue
 import jp.yoh.android.familytodo.ui.isRed
 import kotlinx.coroutines.runBlocking
@@ -238,6 +241,30 @@ class WidgetE2ETest {
             )
             tapRefreshUntil(By.text(s(R.string.target_mine)))
             assertEquals(ViewTarget.Mine, runBlocking { context.graph.store.current().settings.widgetTargets[id] })
+        }
+    }
+
+    /** 完了済の行は、チェックと星だけを薄くする。文字は薄くしない（設計書7章） */
+    @Test
+    fun doneRowFadesOnlyTheCheckboxAndTheStar() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = Backend.list("families/$familyId/categories").keys.single()
+            Backend.addTodoAs(appUser(), familyId, categoryId, "open", "Pay rent")
+            Backend.addTodoAs(appUser(), familyId, categoryId, "done", "Wash car", important = true, done = true)
+            place(ViewTarget.OfCategory(categoryId))
+            tapRefreshUntil(By.text("Wash car"))
+
+            val faded = (255 * DONE_ALPHA).toInt()
+            compose.activityRule.scenario.onActivity {
+                val icons = allViews(widget).filterIsInstance<ImageView>().toList()
+                fun alphaOf(@StringRes description: Int) = icons.single { it.contentDescription == s(description) }.imageAlpha
+                assertEquals("完了済のチェック", faded, alphaOf(R.string.mark_undone))
+                assertEquals("完了済の星", faded, alphaOf(R.string.important_on))
+                assertEquals("未完了のチェック", 255, alphaOf(R.string.mark_done))
+                assertEquals("未完了の星", 255, alphaOf(R.string.important_off))
+            }
+            assertEquals("完了済の題名", 255, Color.alpha(widgetText("Wash car").currentTextColor))
         }
     }
 

@@ -104,7 +104,7 @@ private fun App(vm: AppViewModel) {
                     },
                     onOpenSettings = { screen = Screen.SETTINGS },
                 )
-                Screen.HISTORY -> HistoryScreen(vm.history, s) { screen = Screen.LIST }
+                Screen.HISTORY -> HistoryScreen(vm.history, s, refreshing, snackbar, onRefresh = vm::refreshHistory) { screen = Screen.LIST }
                 Screen.SETTINGS -> SettingsScreen(vm, s, busy, invite, snackbar) { screen = Screen.LIST }
             }
         }
