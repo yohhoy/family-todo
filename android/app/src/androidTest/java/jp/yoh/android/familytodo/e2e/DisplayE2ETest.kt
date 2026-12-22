@@ -290,14 +290,22 @@ class DisplayE2ETest {
         (config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text })
             .joinToString("")
 
-    /** シートの中のボタンが、必要ならスクロールして、欠けずに画面に入る */
+    /**
+     * シートの中のボタンが、必要ならスクロールして、欠けずに画面に入る。
+     * 回転の直後は、シートとキーボードが動いている途中で測ることがあるので、落ち着くまでスクロールからやり直す
+     */
     private fun AppDriver.reach(text: String) {
         val button = compose.onNode(hasText(text) and hasClickAction())
-        runCatching { button.performScrollTo() } // スクロールできない場所なら、そのまま見えているかを見る
-        compose.waitForIdle()
-        val node = button.fetchSemanticsNode()
         // boundsInRoot は、画面やスクロールの枠からはみ出した分が切り取られている
-        assertTrue("「$text」が欠けている: ${node.boundsInRoot} / ${node.size}", node.boundsInRoot.height >= node.size.height - 1)
+        fun SemanticsNode.isWhole() = boundsInRoot.height >= size.height - 1
+        runCatching {
+            compose.waitUntil(5_000) {
+                runCatching { button.performScrollTo() } // スクロールできない場所なら、そのまま見えているかを見る
+                button.fetchSemanticsNode().isWhole()
+            }
+        }
+        val node = button.fetchSemanticsNode()
+        assertTrue("「$text」が欠けている: ${node.boundsInRoot} / ${node.size}", node.isWhole())
     }
 
     /** 縦なら横に、横なら縦にする */
