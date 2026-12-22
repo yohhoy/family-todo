@@ -2,8 +2,9 @@
  * エンドポイントの処理本体（設計書12章）。外部とのやり取り（Firestore、IDトークン検証、FCM）は Deps で受け取り、
  * テストではエミュレータや偽物に差し替える。
  *
- * ログには IDトークン、招待コード、TODO やカテゴリの中身を出さない。
+ * ログには IDトークン、招待コード、TODO やカテゴリの中身を出さない。エラーは describeForLog を通して記録する。
  */
+import { describeForLog } from "./errors";
 import { ArrayUnion, type Doc, Firestore, FirestoreError, SERVER_TIME, fieldFilter, type Write } from "./firestore";
 import { HttpError, json, parseDocId, parseInstallationId, parseNickname, readJsonObject } from "./http";
 import type { VerifiedUser } from "./jwt";
@@ -318,9 +319,7 @@ export async function handleRequest(request: Request, deps: Deps): Promise<Respo
     return await handler(request, deps);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.code }, e.status);
-    // 中身を出さないよう、エラーの種類だけを記録する
-    const kind = e instanceof FirestoreError ? `firestore ${e.httpStatus} ${e.status}` : e instanceof Error ? e.name : typeof e;
-    console.error(`unhandled error at ${pathname}: ${kind}`);
+    console.error(`unhandled error at ${pathname}: ${describeForLog(e)}`);
     return json({ error: "internal" }, 500);
   }
 }

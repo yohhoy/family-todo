@@ -1,3 +1,5 @@
+import { ReasonError } from "./errors";
+
 /**
  * FCM HTTP v1 API で家族のトピック family_{familyId} にデータメッセージを送る（設計書11章）。
  * 本文に TODO の中身は含めず「更新あり」だけを送る。
@@ -22,5 +24,5 @@ export async function sendFamilyUpdate(
       },
     }),
   });
-  if (!res.ok) throw new Error(`fcm send failed: ${res.status}`);
+  if (!res.ok) throw new ReasonError(`fcm send failed: ${res.status}`);
 }

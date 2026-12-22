@@ -2,6 +2,7 @@
  * family-todo-workers の入口。環境変数とシークレットから Deps を組み立て、app.ts に渡す。
  */
 import { type Deps, handleRequest, parseAllowedEmails, purgeOldTodos } from "./app";
+import { describeForLog } from "./errors";
 import { sendFamilyUpdate } from "./fcm";
 import { Firestore } from "./firestore";
 import { getAccessToken, verifyEmulatorIdToken, verifyIdToken } from "./jwt";
@@ -56,7 +57,7 @@ function makeDeps(env: Env): Deps {
         await sendFamilyUpdate(env.FIREBASE_PROJECT_ID, await token(), familyId, sender);
       } catch (e) {
         // 通知が届かなくても1時間おきの定期更新で反映されるので、呼び出し自体は成功にする
-        console.error(`notify failed: ${e instanceof Error ? e.message : typeof e}`);
+        console.error(`notify failed: ${describeForLog(e)}`);
       }
     },
   };

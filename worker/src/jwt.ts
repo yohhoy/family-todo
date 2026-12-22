@@ -2,6 +2,7 @@
  * JWT まわり: Firebase の IDトークンの検証と、サービスアカウントのアクセストークン用 JWT の署名。
  * 無料プランは CPU 時間が短いため、公開鍵とアクセストークンは有効期限まで使い回す（手順書6章）。
  */
+import { ReasonError } from "./errors";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -58,7 +59,7 @@ async function getPublicKey(kid: string, fetcher: typeof fetch, now: number): Pr
     if (k) return k;
   }
   const res = await fetcher(SECURETOKEN_JWKS_URL);
-  if (!res.ok) throw new Error(`jwks fetch failed: ${res.status}`);
+  if (!res.ok) throw new ReasonError(`jwks fetch failed: ${res.status}`);
   const body = await res.json<{ keys?: JsonWebKey[] }>();
   const keys = new Map<string, CryptoKey>();
   for (const jwk of body.keys ?? []) {
@@ -160,6 +161,16 @@ export const ACCESS_TOKEN_SCOPES = [
   "https://www.googleapis.com/auth/firebase.messaging",
 ];
 
+/** 発行元が返すエラーの種類（RFC 6749 の 5.2）。応答をそのままログに出さないよう、この中にあるものだけを理由に使う */
+const OAUTH_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_request",
+  "invalid_client",
+  "invalid_grant",
+  "unauthorized_client",
+  "unsupported_grant_type",
+  "invalid_scope",
+]);
+
 let tokenCache: { token: string; expiresAt: number; source: string } | null = null;
 
 function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
@@ -179,20 +190,25 @@ export async function getAccessToken(
   if (tokenCache && tokenCache.source === serviceAccountJson && tokenCache.expiresAt > nowMs + 60_000) {
     return tokenCache.token;
   }
-  let sa: ServiceAccount;
+  let sa: ServiceAccount | null;
   try {
-    sa = JSON.parse(serviceAccountJson) as ServiceAccount;
+    sa = JSON.parse(serviceAccountJson) as ServiceAccount | null;
   } catch {
-    throw new Error("GCP_SERVICE_ACCOUNT_JSON is not valid JSON");
+    throw new ReasonError("GCP_SERVICE_ACCOUNT_JSON is not valid JSON");
   }
-  if (!sa.client_email || !sa.private_key) throw new Error("GCP_SERVICE_ACCOUNT_JSON lacks client_email/private_key");
+  if (!sa?.client_email || !sa.private_key) throw new ReasonError("GCP_SERVICE_ACCOUNT_JSON lacks client_email/private_key");
   const tokenUri = sa.token_uri ?? "https://oauth2.googleapis.com/token";
   const iat = Math.floor(nowMs / 1000);
   const header = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = base64UrlEncode(
     JSON.stringify({ iss: sa.client_email, scope: ACCESS_TOKEN_SCOPES.join(" "), aud: tokenUri, iat, exp: iat + 3600 }),
   );
-  const key = await crypto.subtle.importKey("pkcs8", pemToDer(sa.private_key), RS256, false, ["sign"]);
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey("pkcs8", pemToDer(sa.private_key), RS256, false, ["sign"]);
+  } catch {
+    throw new ReasonError("GCP_SERVICE_ACCOUNT_JSON has a broken private_key");
+  }
   const sig = new Uint8Array(await crypto.subtle.sign(RS256, key, encoder.encode(`${header}.${claims}`)));
   const assertion = `${header}.${claims}.${base64UrlEncode(sig)}`;
 
@@ -201,9 +217,13 @@ export async function getAccessToken(
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
   });
-  if (!res.ok) throw new Error(`token endpoint returned ${res.status}`);
-  const body = await res.json<{ access_token?: string; expires_in?: number }>();
-  if (!body.access_token) throw new Error("token endpoint returned no access_token");
+  // 読めない応答は null にする。JSON.parse の例外には応答の断片（トークンなど）が入ることがある
+  const body = await res.json<{ access_token?: string; expires_in?: number; error?: unknown } | null>().catch(() => null);
+  if (!res.ok) {
+    const code = typeof body?.error === "string" && OAUTH_ERRORS.has(body.error) ? ` ${body.error}` : "";
+    throw new ReasonError(`token endpoint returned ${res.status}${code}`);
+  }
+  if (!body?.access_token) throw new ReasonError("token endpoint returned no access_token");
   tokenCache = {
     token: body.access_token,
     expiresAt: nowMs + (body.expires_in ?? 3600) * 1000,
