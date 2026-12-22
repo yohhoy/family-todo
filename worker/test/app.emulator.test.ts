@@ -178,6 +178,24 @@ describe.skipIf(!HOST)("endpoints on the Firestore emulator", () => {
     expect((await call("/notify", "alice")).status).toBe(403);
   });
 
+  it("lets only listed, verified Google accounts in the family issue invite codes", async () => {
+    const familyId = await createFamily();
+    // 家族のメンバーでも、許可リストにない人と、Google 以外や未確認のアドレスの人は発行できない
+    const members = ["bob", "mallory", "eve"] as const;
+    await fs.commit([
+      fs.update(`families/${familyId}`, [[["memberUids"], ["alice", ...members]]]),
+      ...members.map((uid) => fs.set(`users/${uid}`, { familyId })),
+    ]);
+    for (const who of members) {
+      expect(await call("/invite", who)).toEqual({ status: 403, body: { error: "invite_not_allowed" } });
+    }
+    expect(await fs.listIds("invites")).toEqual([]);
+
+    // 家族を作った本人でなくても、許可リストにあれば発行できる
+    deps.allowedEmails = new Set(["alice@example.com", "bob@example.com"]);
+    expect((await call("/invite", "bob")).status).toBe(200);
+  });
+
   it("deletes a category after moving every todo, and can resume", async () => {
     const familyId = await createFamily();
     const cats = `families/${familyId}/categories`;

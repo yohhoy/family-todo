@@ -26,7 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 家族の作成と参加を断られたときの表示の E2E（設計書2章・12章）。実行方法は FamilyTodoE2ETest と同じ */
+/** 家族の作成と参加、招待コードの発行を断られたときの表示の E2E（設計書2章・12章）。実行方法は FamilyTodoE2ETest と同じ */
 @RunWith(AndroidJUnit4::class)
 class SetupErrorsE2ETest {
     @get:Rule
@@ -40,7 +40,7 @@ class SetupErrorsE2ETest {
         Backend.reset()
     }
 
-    /** 許可外のアカウントでの作成と、使えない招待コードは、理由を出して断る。そのあと正しいコードで参加できる。ほかの理由の文は ErrorMessageTest */
+    /** 許可外のアカウントでの作成と、使えない招待コードは、理由を出して断る。そのあと正しいコードで参加できるが、許可外なので招待コードは発行できない。ほかの理由の文は ErrorMessageTest */
     @Test
     fun refusalsAreExplainedAndCanBeRetried() {
         with(app) {
@@ -65,6 +65,11 @@ class SetupErrorsE2ETest {
             press(R.string.setup_join)
             openTab(defaultCategoryName(familyId))
             compose.waitUntil(30_000) { exists(row("Buy milk")) }
+
+            openSettings()
+            press(R.string.advanced)
+            press(R.string.invite)
+            awaitMessage(R.string.error_invite_not_allowed)
         }
     }
 

@@ -12,4 +12,11 @@ class ErrorMessageTest {
         assertEquals(R.string.error_code_used, AppViewModel.ERROR_MESSAGES["code_used"])
         assertEquals(R.string.error_code_expired, AppViewModel.ERROR_MESSAGES["code_expired"])
     }
+
+    /** 家族の作成と招待コードの発行は、同じ許可リストで断るが、文は分ける */
+    @Test
+    fun refusedCreationAndInvitingAreExplainedSeparately() {
+        assertEquals(R.string.error_not_allowed, AppViewModel.ERROR_MESSAGES["not_allowed"])
+        assertEquals(R.string.error_invite_not_allowed, AppViewModel.ERROR_MESSAGES["invite_not_allowed"])
+    }
 }

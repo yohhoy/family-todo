@@ -14,7 +14,7 @@ export interface Deps {
   verifyIdToken(token: string): Promise<VerifiedUser | null>;
   /** 家族のトピックへ「更新あり」を送る。sender は送信元端末の Firebase インストール ID */
   sendFamilyUpdate(familyId: string, sender: string | null): Promise<void>;
-  /** 家族を作成できるメールアドレス（小文字） */
+  /** 家族の作成と招待コードの発行ができるメールアドレス（小文字） */
   allowedEmails: ReadonlySet<string>;
   now(): Date;
 }
@@ -98,6 +98,19 @@ async function requireUser(request: Request, deps: Deps): Promise<VerifiedUser> 
   return user;
 }
 
+/**
+ * 許可リストにある Google アカウントか（設計書12章）。
+ * 照合するのは、Google でサインインし、確認済みのメールアドレスだけ
+ */
+function isAllowed(user: VerifiedUser, deps: Deps): boolean {
+  return (
+    user.signInProvider === "google.com" &&
+    user.emailVerified &&
+    !!user.email &&
+    deps.allowedEmails.has(user.email.toLowerCase())
+  );
+}
+
 /** 呼び出し元が所属する家族の ID。所属していなければ 403 */
 async function requireFamily(deps: Deps, uid: string): Promise<string> {
   const familyId = await familyOf(deps, uid);
@@ -122,15 +135,7 @@ async function notify(request: Request, deps: Deps): Promise<Response> {
 /** POST /families/create  { nickname }  → { familyId } */
 async function createFamily(request: Request, deps: Deps): Promise<Response> {
   const user = await requireUser(request, deps);
-  // 許可リストと照合するのは、Google でサインインし、確認済みのメールアドレスだけ（設計書12章）
-  if (
-    user.signInProvider !== "google.com" ||
-    !user.emailVerified ||
-    !user.email ||
-    !deps.allowedEmails.has(user.email.toLowerCase())
-  ) {
-    throw new HttpError(403, "not_allowed");
-  }
+  if (!isAllowed(user, deps)) throw new HttpError(403, "not_allowed");
   const body = await readJsonObject(request);
   const nickname = parseNickname(body.nickname);
   const familyId = newDocId();
@@ -162,6 +167,8 @@ async function createFamily(request: Request, deps: Deps): Promise<Response> {
 async function invite(request: Request, deps: Deps): Promise<Response> {
   const user = await requireUser(request, deps);
   const familyId = await requireFamily(deps, user.uid);
+  // 誤操作で発行しないよう、メンバーでも許可リストにある人だけに限る（設計書2章）
+  if (!isAllowed(user, deps)) throw new HttpError(403, "invite_not_allowed");
   const expiresAt = new Date(deps.now().getTime() + INVITE_TTL_MS);
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = newInviteCode();

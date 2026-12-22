@@ -301,6 +301,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         internal val ERROR_MESSAGES = mapOf(
             "offline" to R.string.error_offline,
             "not_allowed" to R.string.error_not_allowed,
+            "invite_not_allowed" to R.string.error_invite_not_allowed,
             "already_member" to R.string.error_already_member,
             "invalid_code" to R.string.error_invalid_code,
             "code_used" to R.string.error_code_used,

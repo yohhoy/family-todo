@@ -11,5 +11,5 @@
   // シークレット（wrangler secret put で登録。ここには書かない）
   //   FIREBASE_PROJECT_ID      : Firebase のプロジェクト ID。公開リポジトリに載せないため、vars に書かない
   //   GCP_SERVICE_ACCOUNT_JSON : サービスアカウント family-todo-workers の鍵 JSON
-  //   ALLOWED_EMAILS           : 家族を作成できる Google アカウント（小文字・カンマ区切り）
+  //   ALLOWED_EMAILS           : 家族の作成と招待コードの発行ができる Google アカウント（小文字・カンマ区切り）
 }
