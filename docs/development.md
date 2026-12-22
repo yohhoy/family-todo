@@ -9,6 +9,7 @@
 | `android/` | Android アプリ本体とウィジェット。Android Studio ではこのフォルダを開く |
 | `worker/` | Cloudflare Worker `family-todo-workers`（`package.json` と `wrangler.jsonc`） |
 | `firebase/` | Firestore のセキュリティルールとインデックス（Firebase CLI で反映） |
+| `scripts/` | テスト、スクリーンショット、動作確認用のデータ、本番の設定の確認 |
 | `docs/` | 設計書、手順書、テスト計画、README の画像 |
 
 `android/app/src/main/res/drawable/` のアイコンは、`ic_launcher_foreground.xml` を除き Google の Material Icons（Apache License 2.0）による。

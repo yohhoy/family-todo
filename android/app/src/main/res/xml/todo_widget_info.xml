@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  最小は4×2マス（ヘッダーとTODO1〜2行。題名が読める幅）。大きさは自由に変えられる（設計書5章）。
+  最小は4×2マス（見出しとTODO1〜2行。題名が読める幅）。大きさは自由に変えられる（設計書5章）。
   置くときに表示対象を選び、後から見出しのタップでも変えられる。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"

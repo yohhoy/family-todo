@@ -92,7 +92,7 @@
     <string name="widget_transparency">ウィジェットの背景の透過度: %1$d%%</string>
     <string name="widget_transparency_lead">すべてのウィジェットに使います。壁紙によっては文字が読みにくくなります。</string>
     <string name="relative_days">昨日・今日・明日と表示</string>
-    <string name="relative_days_lead">オフにすると、「12/18」のような日付で表示します。ウィジェットにも使います。</string>
+    <string name="relative_days_lead">オフにすると、「12/18(金)」のような日付で表示します。ウィジェットにも使います。</string>
     <string name="notice_due">期限のお知らせ</string>
     <string name="notice_due_lead">今日が期限の、自分の担当と割当者なしのTODOを、1日1回まとめて知らせます。</string>
     <string name="notice_due_hour">お知らせの時刻: %1$d時</string>
