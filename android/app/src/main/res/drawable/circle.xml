@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 取り消せる間だけ、押したアイコンの後ろに出す丸。色と濃さは TodoWidget で付ける（設計書7章） -->
+<!-- 取り消せる間に押したアイコンの後ろに出す丸と、割当者の印の丸。色と濃さは TodoWidget で付ける（設計書7章） -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <solid android:color="#FFFFFFFF" />
 </shape>

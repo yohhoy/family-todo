@@ -1,5 +1,6 @@
 package jp.yoh.android.familytodo.widget
 
+import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.util.Log
@@ -63,11 +64,12 @@ import jp.yoh.android.familytodo.data.undoable
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.Work
 import jp.yoh.android.familytodo.ui.AppColors
-import jp.yoh.android.familytodo.ui.DONE_ALPHA
+import jp.yoh.android.familytodo.ui.AssigneeMark
 import jp.yoh.android.familytodo.ui.UNDO_ALPHA
 import jp.yoh.android.familytodo.ui.UNDO_SIZE
+import jp.yoh.android.familytodo.ui.assigneeMarkOf
+import jp.yoh.android.familytodo.ui.doneAlpha
 import jp.yoh.android.familytodo.ui.formatDue
-import jp.yoh.android.familytodo.ui.initialOf
 import jp.yoh.android.familytodo.ui.targetName
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -244,10 +246,17 @@ private fun Header(context: Context, appWidgetId: Int, state: LocalState, target
     }
 }
 
-/** 割当者の印の大きさ。大きな文字の設定でも頭文字が欠けないよう、文字に合わせて広げる */
+/** 割当者の頭文字の大きさ（sp） */
+private const val BADGE_TEXT_SP = 14f
+
+/**
+ * 割当者の印の大きさ。大きな文字の設定でも頭文字が欠けないよう、頭文字の大きさに合わせて広げる。
+ * 端末は大きい文字ほど拡大を控えるので、印の大きさを sp で決めると、頭文字の広がりに追いつかない
+ */
 private fun badgeSize(context: Context): Dp {
     val metrics = context.resources.displayMetrics
-    return (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 22f, metrics) / metrics.density).dp.coerceAtLeast(22.dp)
+    val text = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, BADGE_TEXT_SP, metrics) / metrics.density
+    return (text * 1.5f).dp.coerceAtLeast(26.dp)
 }
 
 /**
@@ -259,7 +268,7 @@ private fun RowIcon(@DrawableRes icon: Int, description: String, color: ColorPro
     Box(GlanceModifier.size(40.dp), contentAlignment = Alignment.Center) {
         if (undoable) {
             Image(
-                ImageProvider(R.drawable.undo_circle),
+                ImageProvider(R.drawable.circle),
                 contentDescription = null,
                 alpha = UNDO_ALPHA,
                 colorFilter = ColorFilter.tint(color),
@@ -269,14 +278,39 @@ private fun RowIcon(@DrawableRes icon: Int, description: String, color: ColorPro
         Image(
             ImageProvider(icon),
             contentDescription = description,
-            alpha = if (done) DONE_ALPHA else 1f,
+            alpha = doneAlpha(done),
             colorFilter = ColorFilter.tint(color),
             modifier = GlanceModifier.size(40.dp).padding(8.dp).clickable(onClick),
         )
     }
 }
 
-/** 1行: チェックボックス、タイトル、期限日、割当者の頭文字、星。行（チェックと星以外）のタップで編集シート */
+/** 割当者の印（設計書7章）。完了済は丸だけを薄くし、頭文字は読めるようにそのまま出す */
+@Composable
+private fun AssigneeBadge(context: Context, mark: AssigneeMark, done: Boolean) {
+    val size = badgeSize(context)
+    val colors = GlanceTheme.colors
+    val background = mark.color?.let { ColorProvider(day = it.light, night = it.dark) } ?: colors.secondaryContainer
+    val foreground =
+        if (mark.color == null) colors.onSecondaryContainer
+        else ColorProvider(day = AppColors.OnMemberLight, night = AppColors.OnMemberDark)
+    Box(GlanceModifier.size(size), contentAlignment = Alignment.Center) {
+        Image(
+            ImageProvider(R.drawable.circle),
+            contentDescription = null,
+            alpha = doneAlpha(done),
+            colorFilter = ColorFilter.tint(background),
+            modifier = GlanceModifier.size(size),
+        )
+        Text(mark.initial, style = TextStyle(color = foreground, fontSize = BADGE_TEXT_SP.sp, fontWeight = FontWeight.Bold))
+    }
+}
+
+/** 完了済の行の文字色。リソースの色を渡す関数は Glance の中だけの扱いなので、lint の警告を止める */
+@SuppressLint("RestrictedApi")
+private val doneTextColor = ColorProvider(R.color.widget_done_text)
+
+/** 1行: チェックボックス、タイトル、期限日、割当者の印、星。行（チェックと星以外）のタップで編集シート */
 @Composable
 private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: LocalDate, now: Long) {
     val t = row.todo
@@ -302,7 +336,7 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
                 t.title,
                 maxLines = 2,
                 style = TextStyle(
-                    color = if (t.done) colors.onSurfaceVariant else colors.onSurface,
+                    color = if (t.done) doneTextColor else colors.onSurface,
                     textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None,
                     fontSize = 14.sp,
                 ),
@@ -311,7 +345,7 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
             t.dueDate?.let { due ->
                 val status = Ordering.dueStatus(due, today)
                 val color = when {
-                    t.done -> colors.onSurfaceVariant
+                    t.done -> doneTextColor
                     status == DueStatus.OVERDUE -> colors.error
                     status == DueStatus.TODAY -> ColorProvider(day = AppColors.DueTodayLight, night = AppColors.DueTodayDark)
                     else -> colors.onSurfaceVariant
@@ -322,15 +356,7 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
                     modifier = GlanceModifier.padding(horizontal = 4.dp),
                 )
             }
-            initialOf(state, t.assigneeUid)?.let { initial ->
-                val badge = badgeSize(context)
-                Box(
-                    GlanceModifier.size(badge).cornerRadius(badge / 2).background(colors.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(initial, style = TextStyle(color = colors.onSecondaryContainer, fontSize = 11.sp))
-                }
-            }
+            assigneeMarkOf(state, t.assigneeUid)?.let { AssigneeBadge(context, it, t.done) }
             RowIcon(
                 if (t.important) R.drawable.ic_star else R.drawable.ic_star_border,
                 context.getString(if (t.important) R.string.important_on else R.string.important_off),

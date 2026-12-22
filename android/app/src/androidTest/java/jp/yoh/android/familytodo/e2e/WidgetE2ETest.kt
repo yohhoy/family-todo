@@ -96,9 +96,10 @@ class WidgetE2ETest {
             val papa = addFamilyMember("パパ")
             place(ViewTarget.OfCategory(categoryId))
 
-            Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
+            Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk", assigneeUid = papa.uid)
             tapRefreshUntil(By.text("Buy milk"))
             assertIconAlpha(255, R.string.mark_done, R.string.important_off)
+            assertEquals("担当の丸", 255, badgeAlpha("パ"))
 
             tap(By.desc(s(R.string.important_off)))
             find(By.desc(s(R.string.important_on)))
@@ -107,9 +108,17 @@ class WidgetE2ETest {
             tap(By.desc(s(R.string.mark_done)))
             find(By.desc(s(R.string.mark_undone)))
             Backend.await(what = "完了の保存") { todo(familyId, "milk").takeIf { it["done"] == true } }
-            // 完了済の行は、チェックと星だけを薄くする。文字は薄くしない（設計書7章）
-            assertIconAlpha((255 * DONE_ALPHA).toInt(), R.string.mark_undone, R.string.important_on)
-            assertEquals("完了済の題名", 255, Color.alpha(widgetText("Buy milk").currentTextColor))
+            // 完了済の行は全体を薄くする（設計書7章）。題名の色は、アプリが描き直さなくてもダークモードに追従する
+            val faded = (255 * DONE_ALPHA).toInt()
+            assertIconAlpha(faded, R.string.mark_undone, R.string.important_on)
+            assertEquals("担当の丸", faded, badgeAlpha("パ"))
+            for (night in listOf(true, false)) {
+                widgets.recreateView(night)
+                find(By.text("Buy milk"))
+                val color = widgetText("Buy milk").currentTextColor
+                assertEquals("完了済の題名 night=$night", 255 * DONE_ALPHA, Color.alpha(color).toFloat(), 1f)
+                assertEquals("完了済の題名は明るい色 night=$night", night, Color.luminance(color) > 0.4f)
+            }
 
             tap(By.text("Buy milk"))
             awaitCompose(hasText(s(R.string.note_hint)) and hasSetTextAction())
@@ -450,6 +459,14 @@ class WidgetE2ETest {
             val icons = allViews(widget).filterIsInstance<ImageView>().toList()
             for (d in descriptions.map { app.s(it) }) assertEquals(d, expected, icons.single { it.contentDescription == d }.imageAlpha)
         }
+
+    /** 割当者の印の、頭文字の後ろの丸の濃さ */
+    private fun badgeAlpha(initial: String): Int {
+        val badge = widgetText(initial).parent as ViewGroup
+        var alpha = -1
+        compose.activityRule.scenario.onActivity { alpha = allViews(badge).filterIsInstance<ImageView>().single().imageAlpha }
+        return alpha
+    }
 
     private fun widgetText(text: String): TextView {
         var found: TextView? = null

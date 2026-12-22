@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ウィジェットの完了済の行の文字色（設計書7章）。onSurfaceVariant を、一覧の DONE_ALPHA と同じ濃さにしたもの。
+  Glance は文字の濃さを変えられないので、色で薄くする。リソースにすると、壁紙やダークモードの切り替えにすぐ追従する
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.75" android:color="@color/glance_colorOnSurfaceVariant" />
+</selector>

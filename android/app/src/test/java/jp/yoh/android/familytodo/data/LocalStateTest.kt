@@ -1,6 +1,8 @@
 package jp.yoh.android.familytodo.data
 
-import jp.yoh.android.familytodo.ui.initialOf
+import jp.yoh.android.familytodo.ui.AppColors
+import jp.yoh.android.familytodo.ui.AssigneeMark
+import jp.yoh.android.familytodo.ui.assigneeMarkOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -127,14 +129,23 @@ class LocalStateTest {
         // 名前が残っていても、memberUids にいなければ退出した人として扱う
         for (uid in listOf("former", "unknown")) {
             assertEquals(LocalState.LEFT_MEMBER, state.memberName(uid))
-            assertEquals("?", initialOf(state, uid))
+            assertEquals("色分けしない「?」", AssigneeMark("?", null), assigneeMarkOf(state, uid))
         }
     }
 
     @Test
     fun badgeShowsTheFirstCharacterOfTheNickname() {
-        assertEquals("マ", initialOf(state, "me"))
-        assertEquals("😀", initialOf(state, "papa")) // 絵文字を途中で切らない
-        assertNull(initialOf(state, null))
+        assertEquals("マ", assigneeMarkOf(state, "me")?.initial)
+        assertEquals("😀", assigneeMarkOf(state, "papa")?.initial) // 絵文字を途中で切らない
+        assertNull(assigneeMarkOf(state, null))
+    }
+
+    @Test
+    fun badgeColorFollowsTheOrderOfJoining() {
+        val colors = AppColors.Members
+        val uids = List(colors.size + 1) { "u$it" }
+        val family = state.copy(memberUids = uids)
+        assertEquals(colors, uids.take(colors.size).map { assigneeMarkOf(family, it)?.color })
+        assertEquals("足りなければ最初の色に戻る", colors.first(), assigneeMarkOf(family, uids.last())?.color)
     }
 }

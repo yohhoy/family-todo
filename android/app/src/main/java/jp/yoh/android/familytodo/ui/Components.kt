@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,10 +86,30 @@ object AppColors {
     /** 重要の星 */
     val StarLight = Color(0xFFF9A825)
     val StarDark = Color(0xFFFFD54F)
+
+    /**
+     * 割当者の印の色（設計書7章）。家族に参加した順に使う。
+     * 期限の赤とオレンジ、星の黄と紛れる色は入れない。文字は、ライトでは白、ダークでは黒
+     */
+    val Members = listOf(
+        MemberColor(Color(0xFF1565C0), Color(0xFF90CAF9)), // 青
+        MemberColor(Color(0xFF2E7D32), Color(0xFFA5D6A7)), // 緑
+        MemberColor(Color(0xFF7B1FA2), Color(0xFFCE93D8)), // 紫
+        MemberColor(Color(0xFF6D4C41), Color(0xFFBCAAA4)), // 茶
+        MemberColor(Color(0xFF00838F), Color(0xFF80DEEA)), // 青緑
+        MemberColor(Color(0xFFC2185B), Color(0xFFF48FB1)), // 赤紫
+    )
+    val OnMemberLight = Color.White
+    val OnMemberDark = Color.Black
 }
 
-/** 完了済の行の不透明度（設計書7章）。ウィジェットでも使う */
+/** 割当者の印の地の色 */
+data class MemberColor(val light: Color, val dark: Color)
+
+/** 完了済の行の不透明度（設計書7章）。ウィジェットでも使う。変えるときは res/color/widget_done_text.xml も直す */
 internal const val DONE_ALPHA = 0.75f
+
+internal fun doneAlpha(done: Boolean): Float = if (done) DONE_ALPHA else 1f
 
 /** 取り消せる間に出す丸の、不透明度と大きさ（設計書7章）。ウィジェットでも使う */
 internal const val UNDO_ALPHA = 0.28f
@@ -162,25 +183,45 @@ private fun formatDay(d: LocalDate, today: LocalDate, relative: Boolean): String
 /** 曜日は端末の言語によらず日本語1文字（設計書7章） */
 private fun weekdayName(d: LocalDate): Char = "月火水木金土日"[d.dayOfWeek.value - 1]
 
-/** 割当者の頭文字（ニックネームの1文字目）。退出したメンバーは「?」 */
-fun initialOf(state: LocalState, uid: String?): String? {
+/** 割当者の印に出すもの（設計書7章）。[color] が null なら色分けしない */
+data class AssigneeMark(val initial: String, val color: MemberColor?)
+
+/**
+ * 割当者の印。頭文字はニックネームの1文字目、色は家族に参加した順に割り当て、足りなければ最初の色に戻る。
+ * 退出したメンバーは、色分けしない「?」
+ */
+fun assigneeMarkOf(state: LocalState, uid: String?): AssigneeMark? {
     if (uid == null) return null
-    val name = state.memberNames[uid]?.trim()
-    if (uid !in state.memberUids || name.isNullOrEmpty()) return "?"
-    return name.substring(0, name.offsetByCodePoints(0, 1))
+    val index = state.memberUids.indexOf(uid)
+    if (index < 0) return AssigneeMark("?", null)
+    val name = state.memberNames[uid]?.trim().orEmpty()
+    val initial = if (name.isEmpty()) "?" else name.substring(0, name.offsetByCodePoints(0, 1))
+    return AssigneeMark(initial, AppColors.Members[index % AppColors.Members.size])
 }
 
 @Composable
-fun AssigneeBadge(text: String, modifier: Modifier = Modifier) {
+fun AssigneeBadge(mark: AssigneeMark, modifier: Modifier = Modifier) {
+    val color = mark.color
+    val dark = isSystemInDarkTheme()
+    val background = when {
+        color == null -> MaterialTheme.colorScheme.secondaryContainer
+        dark -> color.dark
+        else -> color.light
+    }
+    val foreground = when {
+        color == null -> MaterialTheme.colorScheme.onSecondaryContainer
+        dark -> AppColors.OnMemberDark
+        else -> AppColors.OnMemberLight
+    }
     // 大きな文字の設定でも頭文字が欠けないよう、文字に合わせて広げる
-    val size = with(LocalDensity.current) { 24.sp.toDp() }.coerceAtLeast(24.dp)
+    val size = with(LocalDensity.current) { 28.sp.toDp() }.coerceAtLeast(28.dp)
     Box(
         modifier
             .size(size)
-            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+            .background(background, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        Text(mark.initial, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = foreground)
     }
 }
 
@@ -198,7 +239,7 @@ internal fun DoneCheckbox(done: Boolean, undo: UndoWindow?, onToggle: () -> Unit
 }
 
 /**
- * TODO の行。一覧と履歴で使う。左から、チェックボックス、タイトル（下に小さい文字）、期限日、割当者の頭文字、重要マーク [star]。
+ * TODO の行。一覧と履歴で使う。左から、チェックボックス、タイトル（下に小さい文字）、期限日、割当者の印、重要マーク [star]。
  * [undoDone] は、完了の切り替えを取り消せる間。
  * 完了済はタイトルに取り消し線を付けてグレーにし、期限の色分けをしない。長いタイトルは2行、下の文字は1行で省略する
  */
@@ -237,7 +278,7 @@ internal fun TodoRowFrame(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
-        initialOf(state, todo.assigneeUid)?.let { AssigneeBadge(it, Modifier.padding(horizontal = 4.dp)) }
+        assigneeMarkOf(state, todo.assigneeUid)?.let { AssigneeBadge(it, Modifier.padding(horizontal = 4.dp)) }
         star()
     }
 }
@@ -276,7 +317,7 @@ fun TodoRowView(
         onToggleDone = onToggleDone,
         modifier = modifier
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, hapticFeedbackEnabled = false)
-            .alpha(if (todo.done) DONE_ALPHA else 1f),
+            .alpha(doneAlpha(todo.done)),
         undoDone = undo.done,
     ) {
         IconButton(onClick = onToggleImportant, modifier = Modifier.undoFill(undo.important, starTint(todo.important))) {
