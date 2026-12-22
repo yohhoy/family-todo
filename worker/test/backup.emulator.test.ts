@@ -4,7 +4,8 @@ import { BackupFormatError, exportFamily, importFamily, type Backup } from "../s
 import { Firestore } from "../src/firestore.ts";
 
 const HOST = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.FIRESTORE_EMULATOR_HOST;
-const PROJECT = "demo-family-todo";
+// app.emulator.test.ts と並行して動き、どちらもテストのたびに中身を全部消すので、プロジェクトを分ける
+const PROJECT = "demo-family-todo-backup";
 const NOW = new Date("2026-12-20T00:00:00Z");
 
 describe.skipIf(!HOST)("backup on the Firestore emulator", () => {
