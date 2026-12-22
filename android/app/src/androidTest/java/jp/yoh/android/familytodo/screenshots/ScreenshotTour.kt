@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.screenshots
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.annotation.ColorInt
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,10 +18,13 @@ import java.time.LocalDate
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.e2e.AppDriver
 import jp.yoh.android.familytodo.e2e.Backend
 import jp.yoh.android.familytodo.e2e.WidgetPlace
+import jp.yoh.android.familytodo.graph
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -140,6 +144,7 @@ class ScreenshotTour {
             widgets.resize(WIDE_DP, TALL_DP)
             widgets.find(By.text(BATTERY))
             shotWidget("17_widget_all_rows")
+            shotTransparentWidget("20_widget_transparent", Color.BLACK)
 
             // 置くときに出る選択と同じ画面を、見出しのタップで開く
             widgets.find(By.text(SHOP)).click()
@@ -159,7 +164,20 @@ class ScreenshotTour {
             widgets.place(ViewTarget.OfCategory(defaultCategoryId(familyId)), WIDE_DP, TALL_DP, background = WALLPAPER)
             widgets.find(By.text(BATTERY))
             shotWidget("19_widget_dark")
+            shotTransparentWidget("21_widget_transparent_dark", Color.WHITE)
         }
+    }
+
+    /** 背景をいちばん透かして撮り、元に戻す。後ろは、文字がいちばん読みにくくなる色にする */
+    private fun shotTransparentWidget(name: String, @ColorInt background: Int) {
+        val repo = app.context.graph.repo
+        runBlocking { repo.setWidgetTransparency(Limits.MAX_WIDGET_TRANSPARENCY) }
+        widgets.setBackground(background)
+        Thread.sleep(3_000) // ウィジェットに反映されるまで
+        shotWidget(name)
+        runBlocking { repo.setWidgetTransparency(0) }
+        widgets.setBackground(WALLPAPER)
+        Thread.sleep(3_000)
     }
 
     /** ウィジェットは Compose の外で描かれるので、描き終わるまで少し待ってから撮る */

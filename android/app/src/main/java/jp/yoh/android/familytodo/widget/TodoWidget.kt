@@ -128,6 +128,25 @@ class TodoWidget : GlanceAppWidget() {
 }
 
 /**
+ * 背景と同じ色を、不透明度 [alpha] で敷く。
+ * 色は計算せずに渡し、ダークモードや壁紙の切り替えに端末側で追従させる（設計書15章）
+ */
+@Composable
+private fun GlanceModifier.widgetBackground(alpha: Float): GlanceModifier = background(
+    ImageProvider(R.drawable.widget_background),
+    alpha = alpha,
+    contentScale = ContentScale.FillBounds,
+    colorFilter = ColorFilter.tint(GlanceTheme.colors.widgetBackground),
+)
+
+/** 文字の後ろの下地。背景を大きく透かしたときだけ敷く（設計書5章） */
+@Composable
+private fun GlanceModifier.plate(state: LocalState): GlanceModifier {
+    val alpha = state.settings.widgetPlateAlpha
+    return if (alpha > 0f) widgetBackground(alpha).cornerRadius(12.dp) else this
+}
+
+/**
  * ウィジェットの中身。状態と時刻を受け取って描くだけにし、テスト（TodoWidgetContentTest）から直接呼べるようにする。
  */
 @Composable
@@ -139,18 +158,16 @@ internal fun WidgetContent(
     today: LocalDate,
     now: Long,
 ) {
-    // 背景だけを透かす。色は計算せずに渡し、ダークモードや壁紙の切り替えに端末側で追従させる（設計書15章）
-    val root = GlanceModifier.fillMaxSize()
-        .background(
-            ImageProvider(R.drawable.widget_background),
-            alpha = state.settings.widgetBackgroundAlpha,
-            contentScale = ContentScale.FillBounds,
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.widgetBackground),
-        )
+    // 透かすのは背景だけ。文字の後ろは plate で補う
+    val root = GlanceModifier.fillMaxSize().widgetBackground(state.settings.widgetBackgroundAlpha)
         .cornerRadius(16.dp).padding(8.dp)
     if (state.uid == null || state.familyId == null) {
         Box(root.clickable(actionStartActivity<MainActivity>()), contentAlignment = Alignment.Center) {
-            Text(context.getString(R.string.widget_sign_in), style = TextStyle(color = GlanceTheme.colors.onSurface))
+            Text(
+                context.getString(R.string.widget_sign_in),
+                style = TextStyle(color = GlanceTheme.colors.onSurface),
+                modifier = GlanceModifier.plate(state).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
         }
         return
     }
@@ -161,7 +178,11 @@ internal fun WidgetContent(
         Header(context, appWidgetId, state, target, status)
         if (rows.isEmpty()) {
             Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(context.getString(R.string.widget_empty), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant))
+                Text(
+                    context.getString(R.string.widget_empty),
+                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant),
+                    modifier = GlanceModifier.plate(state).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         } else {
             LazyColumn(GlanceModifier.fillMaxSize()) {
@@ -176,48 +197,50 @@ internal fun WidgetContent(
 /** 見出し: 表示対象の名前（タップで選択ダイアログ）、アプリを開くボタン、更新ボタン、＋ボタン */
 @Composable
 private fun Header(context: Context, appWidgetId: Int, state: LocalState, target: ViewTarget, status: WidgetStatus) {
-    Row(GlanceModifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            targetName(context, state, target),
-            maxLines = 1,
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-            modifier = GlanceModifier.defaultWeight().clickable(
-                actionStartActivity<WidgetTargetActivity>(actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)),
-            ),
-        )
-        val note = when {
-            status.refreshing -> context.getString(R.string.widget_refreshing)
-            status.offline -> context.getString(R.string.widget_offline)
-            else -> null
+    Box(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        Row(GlanceModifier.fillMaxWidth().plate(state).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                targetName(context, state, target),
+                maxLines = 1,
+                style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                modifier = GlanceModifier.defaultWeight().clickable(
+                    actionStartActivity<WidgetTargetActivity>(actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)),
+                ),
+            )
+            val note = when {
+                status.refreshing -> context.getString(R.string.widget_refreshing)
+                status.offline -> context.getString(R.string.widget_offline)
+                else -> null
+            }
+            if (note != null) {
+                Text(note, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
+                Spacer(GlanceModifier.width(4.dp))
+            }
+            Image(
+                ImageProvider(R.drawable.ic_open_in_new),
+                contentDescription = context.getString(R.string.widget_open_app),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                modifier = GlanceModifier.size(36.dp).padding(6.dp).clickable(
+                    actionStartActivity<MainActivity>(actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)),
+                ),
+            )
+            val refresh = GlanceModifier.size(36.dp).padding(6.dp)
+            Image(
+                ImageProvider(R.drawable.ic_refresh),
+                contentDescription = context.getString(R.string.refresh),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                // 取得中は押せなくする
+                modifier = if (status.refreshing) refresh else refresh.clickable(actionRunCallback<RefreshAction>()),
+            )
+            Image(
+                ImageProvider(R.drawable.ic_add),
+                contentDescription = context.getString(R.string.add),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                modifier = GlanceModifier.size(36.dp).padding(6.dp).clickable(
+                    actionStartActivity<WidgetSheetActivity>(WidgetSheetActivity.addParams(appWidgetId)),
+                ),
+            )
         }
-        if (note != null) {
-            Text(note, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
-            Spacer(GlanceModifier.width(4.dp))
-        }
-        Image(
-            ImageProvider(R.drawable.ic_open_in_new),
-            contentDescription = context.getString(R.string.widget_open_app),
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
-            modifier = GlanceModifier.size(36.dp).padding(6.dp).clickable(
-                actionStartActivity<MainActivity>(actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)),
-            ),
-        )
-        val refresh = GlanceModifier.size(36.dp).padding(6.dp)
-        Image(
-            ImageProvider(R.drawable.ic_refresh),
-            contentDescription = context.getString(R.string.refresh),
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
-            // 取得中は押せなくする
-            modifier = if (status.refreshing) refresh else refresh.clickable(actionRunCallback<RefreshAction>()),
-        )
-        Image(
-            ImageProvider(R.drawable.ic_add),
-            contentDescription = context.getString(R.string.add),
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
-            modifier = GlanceModifier.size(36.dp).padding(6.dp).clickable(
-                actionStartActivity<WidgetSheetActivity>(WidgetSheetActivity.addParams(appWidgetId)),
-            ),
-        )
     }
 }
 
@@ -260,60 +283,63 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
     val undo = state.undoable(t, now)
     val idParam = actionParametersOf(Widgets.KEY_TODO_ID to t.id)
     val colors = GlanceTheme.colors
-    Row(
-        GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)
-            .clickable(actionStartActivity<WidgetSheetActivity>(WidgetSheetActivity.editParams(t.id))),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RowIcon(
-            if (t.done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off,
-            context.getString(if (t.done) R.string.mark_undone else R.string.mark_done),
-            if (t.done) colors.primary else colors.onSurfaceVariant,
-            t.done,
-            undo.done != null,
-            actionRunCallback<ToggleDoneAction>(idParam),
-        )
-        Text(
-            t.title,
-            maxLines = 2,
-            style = TextStyle(
-                color = if (t.done) colors.onSurfaceVariant else colors.onSurface,
-                textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None,
-                fontSize = 14.sp,
-            ),
-            modifier = GlanceModifier.defaultWeight(),
-        )
-        t.dueDate?.let { due ->
-            val status = Ordering.dueStatus(due, today)
-            val color = when {
-                t.done -> colors.onSurfaceVariant
-                status == DueStatus.OVERDUE -> colors.error
-                status == DueStatus.TODAY -> ColorProvider(day = AppColors.DueTodayLight, night = AppColors.DueTodayDark)
-                else -> colors.onSurfaceVariant
-            }
+    // 余白は外側に付け、下地と下地の間から壁紙を見せる
+    Box(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(
+            GlanceModifier.fillMaxWidth().plate(state)
+                .clickable(actionStartActivity<WidgetSheetActivity>(WidgetSheetActivity.editParams(t.id))),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RowIcon(
+                if (t.done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off,
+                context.getString(if (t.done) R.string.mark_undone else R.string.mark_done),
+                if (t.done) colors.primary else colors.onSurfaceVariant,
+                t.done,
+                undo.done != null,
+                actionRunCallback<ToggleDoneAction>(idParam),
+            )
             Text(
-                formatDue(due, today, state.settings.relativeDays),
-                style = TextStyle(color = color, fontSize = 12.sp),
-                modifier = GlanceModifier.padding(horizontal = 4.dp),
+                t.title,
+                maxLines = 2,
+                style = TextStyle(
+                    color = if (t.done) colors.onSurfaceVariant else colors.onSurface,
+                    textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None,
+                    fontSize = 14.sp,
+                ),
+                modifier = GlanceModifier.defaultWeight(),
+            )
+            t.dueDate?.let { due ->
+                val status = Ordering.dueStatus(due, today)
+                val color = when {
+                    t.done -> colors.onSurfaceVariant
+                    status == DueStatus.OVERDUE -> colors.error
+                    status == DueStatus.TODAY -> ColorProvider(day = AppColors.DueTodayLight, night = AppColors.DueTodayDark)
+                    else -> colors.onSurfaceVariant
+                }
+                Text(
+                    formatDue(due, today, state.settings.relativeDays),
+                    style = TextStyle(color = color, fontSize = 12.sp),
+                    modifier = GlanceModifier.padding(horizontal = 4.dp),
+                )
+            }
+            initialOf(state, t.assigneeUid)?.let { initial ->
+                val badge = badgeSize(context)
+                Box(
+                    GlanceModifier.size(badge).cornerRadius(badge / 2).background(colors.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(initial, style = TextStyle(color = colors.onSecondaryContainer, fontSize = 11.sp))
+                }
+            }
+            RowIcon(
+                if (t.important) R.drawable.ic_star else R.drawable.ic_star_border,
+                context.getString(if (t.important) R.string.important_on else R.string.important_off),
+                if (t.important) ColorProvider(day = AppColors.StarLight, night = AppColors.StarDark) else colors.onSurfaceVariant,
+                t.done,
+                undo.important != null,
+                actionRunCallback<ToggleImportantAction>(idParam),
             )
         }
-        initialOf(state, t.assigneeUid)?.let { initial ->
-            val badge = badgeSize(context)
-            Box(
-                GlanceModifier.size(badge).cornerRadius(badge / 2).background(colors.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(initial, style = TextStyle(color = colors.onSecondaryContainer, fontSize = 11.sp))
-            }
-        }
-        RowIcon(
-            if (t.important) R.drawable.ic_star else R.drawable.ic_star_border,
-            context.getString(if (t.important) R.string.important_on else R.string.important_off),
-            if (t.important) ColorProvider(day = AppColors.StarLight, night = AppColors.StarDark) else colors.onSurfaceVariant,
-            t.done,
-            undo.important != null,
-            actionRunCallback<ToggleImportantAction>(idParam),
-        )
     }
 }
 

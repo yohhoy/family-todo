@@ -107,6 +107,17 @@ class LocalStateTest {
         assertEquals(0.2f, alpha(100), 0.001f)
     }
 
+    /** 文字の後ろは、背景の透過度を上げても、下地と合わせて 30% までしか透けない（設計書5章） */
+    @Test
+    fun widgetPlateKeepsTextReadable() {
+        for (percent in 0..80 step 10) {
+            val settings = DeviceSettings(widgetTransparency = percent)
+            if (percent <= 30) assertEquals("$percent%: 下地なし", 0f, settings.widgetPlateAlpha, 0f)
+            val through = (1 - settings.widgetBackgroundAlpha) * (1 - settings.widgetPlateAlpha)
+            assertEquals("$percent%", minOf(percent, 30) / 100f, through, 0.001f)
+        }
+    }
+
     // ----- 退出したメンバー（設計書2章・13章） -----
 
     @Test

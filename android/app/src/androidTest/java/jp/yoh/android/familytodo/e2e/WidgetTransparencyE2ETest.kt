@@ -69,6 +69,7 @@ class WidgetTransparencyE2ETest {
                 widgets.recreateView(night)
                 Backend.await(what = name) { true.takeIf { abs(transparencyAt(CENTER, BOTTOM) - percent) <= 2 } }
                 assertEquals("$name: 角の内側", percent.toFloat(), transparencyAt(INSIDE_CORNER, INSIDE_CORNER), 2f)
+                assertEquals("$name: 見出しの下地", minOf(percent, 30).toFloat(), transparencyAt(CENTER, IN_HEADER), 2f)
                 assertEquals("$name: 角の外側は背景がない", 100f, transparencyAt(1f, 1f), 2f)
 
                 widgets.setBackground(Color.BLACK)
@@ -163,6 +164,8 @@ class WidgetTransparencyE2ETest {
         /** ウィジェットの下の中央。一覧が短ければ何も描かれない */
         const val CENTER = 152f
         const val BOTTOM = -24f
+        /** 見出しの上の端の近く。横の中央（CENTER）なら、文字もボタンもない */
+        const val IN_HEADER = 12f
         /** 角丸（16dp）の内側にぎりぎり入る点 */
         const val INSIDE_CORNER = 7f
     }

@@ -12,6 +12,8 @@ object Limits {
     const val DEFAULT_GRACE_SECONDS = 5
     const val MAX_WIDGET_TRANSPARENCY = 80
     const val WIDGET_TRANSPARENCY_STEP = 10
+    /** 文字の後ろが透ける割合（%）の上限。背景の透過度がこれを超えたら、下地を敷いて補う（設計書5章） */
+    const val MAX_WIDGET_TEXT_TRANSPARENCY = 30
 }
 
 /** ウィジェットの背景の透過度（%）を、選べる値（0〜80 の 10 刻み）のうち最も近いものにする（設計書5章） */
@@ -121,6 +123,17 @@ data class DeviceSettings(
     /** ウィジェットの背景の不透明度（1 は透かさない） */
     val widgetBackgroundAlpha: Float
         get() = (100 - normalizeWidgetTransparency(widgetTransparency)) / 100f
+
+    /**
+     * 文字の後ろに敷く下地の不透明度（0 は敷かない）。
+     * 透けた背景に重ねたとき、合わせて [Limits.MAX_WIDGET_TEXT_TRANSPARENCY] だけ透ける濃さにする
+     */
+    val widgetPlateAlpha: Float
+        get() {
+            val transparency = normalizeWidgetTransparency(widgetTransparency)
+            if (transparency <= Limits.MAX_WIDGET_TEXT_TRANSPARENCY) return 0f
+            return 1f - Limits.MAX_WIDGET_TEXT_TRANSPARENCY / transparency.toFloat()
+        }
 }
 
 /**
