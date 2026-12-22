@@ -32,6 +32,7 @@ data class TodoEdit(
     val dueDate: String? = null,
     val clearDueDate: Boolean = false,
     val important: Boolean? = null,
+    val done: Boolean? = null,
 ) {
     fun isEmpty() = this == TodoEdit()
 }
@@ -115,24 +116,18 @@ class TodoRepository(
         if (changes.isEmpty()) return
 
         val now = clock()
-        val state = store.update { s ->
-            val t = s.todos[id] ?: return@update s
-            val updated = t.withChanges(changes, now)
-            s.withTodo(updated, changes.keys)
-        }
-        writeTodo(familyId, id, changes)
+        val state = store.update { s -> s.withEdit(id, changes, now) }
+        writeTodo(familyId, id, changes + (changes[Field.DONE] as? Boolean)?.let(::doneFields).orEmpty())
         if (Field.CATEGORY_ID in changes) setLastCategory(changes[Field.CATEGORY_ID] as String)
         afterChange(state.settings.graceSeconds)
     }
 
     /** 完了と取り消し。猶予期間のあいだは元の位置に残す（設計書6章） */
-    suspend fun toggleDone(id: String) = toggle(id, Field.DONE, { t, now -> t.toggledDone(now) }) { t ->
-        if (t.done) {
-            mapOf(Field.DONE to true, Field.DONE_AT to FieldValue.serverTimestamp())
-        } else {
-            UNDONE
-        }
-    }
+    suspend fun toggleDone(id: String) = toggle(id, Field.DONE, { t, now -> t.toggledDone(now) }) { t -> doneFields(t.done) }
+
+    /** 完了か未完了にするときに、サーバーに書く項目。完了時刻はサーバーの時刻にする（設計書14章） */
+    private fun doneFields(done: Boolean): Map<String, Any?> =
+        mapOf(Field.DONE to done, Field.DONE_AT to if (done) FieldValue.serverTimestamp() else null)
 
     /** 履歴の TODO を未完了に戻す（[withUndoneFromHistory]） */
     suspend fun undoneFromHistory(todo: TodoItem) {
@@ -145,7 +140,7 @@ class TodoRepository(
             next ?: s
         }
         if (!written) return
-        writeTodo(familyId, todo.id, UNDONE)
+        writeTodo(familyId, todo.id, doneFields(false))
         afterChange(state.settings.graceSeconds)
     }
 
@@ -347,8 +342,5 @@ class TodoRepository(
 
     companion object {
         private const val TAG = "TodoRepository"
-
-        /** 未完了に戻すときに書く項目 */
-        private val UNDONE = mapOf(Field.DONE to false, Field.DONE_AT to null)
     }
 }

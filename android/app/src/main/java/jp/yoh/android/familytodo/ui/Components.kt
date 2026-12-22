@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -225,15 +226,16 @@ fun AssigneeBadge(mark: AssigneeMark, modifier: Modifier = Modifier) {
     }
 }
 
-/** 完了のチェックボックス。一覧と履歴で使う。[undo] は取り消せる間 */
+/** 完了のチェックボックス。一覧、履歴、編集シートで使う。[undo] は取り消せる間。[iconSize] を変えても、押せる範囲と周りの配置は変わらない */
 @Composable
-internal fun DoneCheckbox(done: Boolean, undo: UndoWindow?, onToggle: () -> Unit) {
+internal fun DoneCheckbox(done: Boolean, undo: UndoWindow?, onToggle: () -> Unit, iconSize: Dp = 24.dp) {
     val color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     IconButton(onClick = onToggle, modifier = Modifier.undoFill(undo, color)) {
         Icon(
             painterResource(if (done) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off),
             contentDescription = stringResource(if (done) R.string.mark_undone else R.string.mark_done),
             tint = color,
+            modifier = Modifier.size(iconSize),
         )
     }
 }

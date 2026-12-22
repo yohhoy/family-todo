@@ -81,6 +81,51 @@ class FamilyTodoE2ETest {
         }
     }
 
+    /** 編集シートのチェックは閉じたときに保存し、猶予期間を待たずに行が移る。戻して閉じれば何も書かない（設計書6章） */
+    @Test
+    fun checkingDoneInTheSheetIsSavedOnClose() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            addTodo("Buy milk")
+            addTodo("Wash car")
+            fun openSheet() {
+                compose.onNode(row("Wash car")).performClick()
+                compose.waitUntil(5_000) { exists(hasText(s(R.string.delete))) }
+            }
+
+            // 完了にする。閉じるまでは一覧も変わらない
+            openSheet()
+            compose.onNode(sheetCheckbox(R.string.mark_done)).performClick()
+            compose.waitUntil(5_000) { exists(sheetCheckbox(R.string.mark_undone)) }
+            assertTrue(exists(button(R.string.mark_done, "Wash car")))
+            closeSheet()
+            // 猶予期間（10秒）を待たずに、下の完了済へ移る
+            compose.waitUntil(5_000) { exists(button(R.string.mark_undone, "Wash car")) && top("Buy milk") < top("Wash car") }
+            val doneAt = Backend.await(what = "完了の書き込み") {
+                todoByTitle(familyId, "Wash car")?.takeIf { it["done"] == true }?.get("doneAt")
+            }
+
+            // 外して付け直してから閉じると、完了の時刻は変わらない。メモだけが保存される
+            openSheet()
+            compose.onNode(sheetCheckbox(R.string.mark_undone)).performClick()
+            compose.onNode(sheetCheckbox(R.string.mark_done)).performClick()
+            compose.onNode(hasText(s(R.string.note_hint)) and hasSetTextAction()).performTextInput("by noon")
+            closeSheet()
+            val noted = Backend.await(what = "メモの保存") { todoByTitle(familyId, "Wash car")?.takeIf { it["note"] == "by noon" } }
+            assertEquals(true, noted["done"])
+            assertEquals(doneAt, noted["doneAt"])
+
+            // 外して閉じると未完了に戻り、元の位置に入る
+            openSheet()
+            compose.onNode(sheetCheckbox(R.string.mark_undone)).performClick()
+            closeSheet()
+            compose.waitUntil(5_000) { exists(button(R.string.mark_done, "Wash car")) && top("Wash car") < top("Buy milk") }
+            Backend.await(what = "取り消しの書き込み") {
+                todoByTitle(familyId, "Wash car")?.takeIf { it["done"] == false && it["doneAt"] == null }
+            }
+        }
+    }
+
     /** TODO の追加、完了と重要（猶予期間、サーバーへの書き込み）、編集、削除 */
     @Test
     fun todoLifecycle() {

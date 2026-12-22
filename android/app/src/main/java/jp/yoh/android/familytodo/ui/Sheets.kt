@@ -196,6 +196,7 @@ fun EditTodoSheet(
     var assignee by rememberSaveable(todo.id) { mutableStateOf(todo.assigneeUid) }
     var due by rememberSaveable(todo.id) { mutableStateOf(todo.dueDate) }
     var important by rememberSaveable(todo.id) { mutableStateOf(todo.important) }
+    var done by rememberSaveable(todo.id) { mutableStateOf(todo.done) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     var closed by remember { mutableStateOf(false) }
@@ -211,6 +212,7 @@ fun EditTodoSheet(
             dueDate = due,
             clearDueDate = due == null,
             important = important,
+            done = done,
         ).changedSince(opened)
         onSave(edit)
         // 離れて戻ったあとに閉じるときは、ここからの変更だけを保存する
@@ -236,7 +238,11 @@ fun EditTodoSheet(
 
     ModalBottomSheet(onDismissRequest = ::saveAndClose, sheetState = rememberFullSheetState()) {
         Column(Modifier.sheetContent()) {
-            TitleField(title, onChange = { title = it }, isError = title.isBlank())
+            Row {
+                // 入力欄の枠の高さの中央に合わせる（枠の下に残りの文字数があるので、行の中央ではずれる）
+                Box(Modifier.padding(top = 12.dp)) { DoneCheckbox(done, undo = null, onToggle = { done = !done }, iconSize = 30.dp) }
+                TitleField(title, onChange = { title = it }, modifier = Modifier.weight(1f), isError = title.isBlank())
+            }
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it.limit(Limits.NOTE) },

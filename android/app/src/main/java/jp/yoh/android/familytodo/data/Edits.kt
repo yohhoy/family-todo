@@ -37,6 +37,7 @@ fun TodoEdit.changedSince(opened: TodoItem): TodoEdit = TodoEdit(
     dueDate = dueDate?.takeIf { it != opened.dueDate },
     clearDueDate = clearDueDate && opened.dueDate != null,
     important = important?.takeIf { it != opened.important },
+    done = done?.takeIf { it != opened.done },
 )
 
 /**
@@ -57,10 +58,11 @@ fun TodoEdit.changesFrom(old: TodoItem): Map<String, Any?> {
         dueDate != null && dueDate != old.dueDate -> changes[Field.DUE_DATE] = dueDate
     }
     important?.takeIf { it != old.important }?.let { changes[Field.IMPORTANT] = it }
+    done?.takeIf { it != old.done }?.let { changes[Field.DONE] = it }
     return changes
 }
 
-/** [changesFrom] の結果を端末内の TODO に当てる */
+/** [changesFrom] の結果を端末内の TODO に当てる。完了時刻は端末の時刻（サーバーにはサーバーの時刻を書く） */
 fun TodoItem.withChanges(changes: Map<String, Any?>, now: Long): TodoItem = copy(
     title = changes[Field.TITLE] as? String ?: title,
     note = changes[Field.NOTE] as? String ?: note,
@@ -68,8 +70,20 @@ fun TodoItem.withChanges(changes: Map<String, Any?>, now: Long): TodoItem = copy
     assigneeUid = if (Field.ASSIGNEE in changes) changes[Field.ASSIGNEE] as String? else assigneeUid,
     dueDate = if (Field.DUE_DATE in changes) changes[Field.DUE_DATE] as String? else dueDate,
     important = changes[Field.IMPORTANT] as? Boolean ?: important,
+    done = changes[Field.DONE] as? Boolean ?: done,
+    doneAt = if (Field.DONE in changes) now.takeIf { changes[Field.DONE] == true } else doneAt,
     updatedAt = now,
 )
+
+/**
+ * 編集シートの変更 [changes] を端末内に当て、未送信として記録する。
+ * 完了か重要を変えたら、一覧で付いた猶予期間が残っていても消し、すぐ並び順どおりの位置へ移す（設計書6章）
+ */
+fun LocalState.withEdit(id: String, changes: Map<String, Any?>, now: Long): LocalState {
+    val todo = todos[id] ?: return this
+    val moves = Field.DONE in changes || Field.IMPORTANT in changes
+    return copy(grace = if (moves) grace - id else grace).withTodo(todo.withChanges(changes, now), changes.keys)
+}
 
 /** 完了と取り消し。完了時刻は端末の時刻（サーバーにはサーバーの時刻を書く） */
 fun TodoItem.toggledDone(now: Long): TodoItem =

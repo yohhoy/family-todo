@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -260,6 +261,10 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
     /** 行の中のボタン（完了・重要） */
     fun button(@StringRes description: Int, title: String) =
         hasContentDescription(s(description)) and hasAnyAncestor(hasText(title))
+
+    /** 編集シートの完了のチェック（後ろの一覧の行のチェックと区別する） */
+    fun sheetCheckbox(@StringRes description: Int) =
+        hasContentDescription(s(description)) and hasAnySibling(hasText(s(R.string.title_hint)) and hasSetTextAction())
 
     fun top(title: String): Float = compose.onNode(row(title)).boundsTop()
 

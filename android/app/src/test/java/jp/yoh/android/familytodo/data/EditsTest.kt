@@ -119,6 +119,39 @@ class EditsTest {
     }
 
     @Test
+    fun doneInTheSheetIsWrittenOnlyWhenItChanged() {
+        val done = old.copy(done = true, doneAt = 10)
+        assertEquals(mapOf(Field.DONE to true), TodoEdit(done = true).changedSince(old).changesFrom(old))
+        assertEquals(mapOf(Field.DONE to false), TodoEdit(done = false).changedSince(done).changesFrom(done))
+        // 開いたときの状態に戻して閉じれば、何も書かない
+        assertTrue(TodoEdit(done = true).changedSince(done).isEmpty())
+        // 開いている間に家族が完了にした。触っていなければ戻さず、自分も完了にしていれば二重に書かない
+        assertTrue(TodoEdit(done = false).changedSince(old).isEmpty())
+        assertTrue(TodoEdit(done = true).changedSince(old).changesFrom(done).isEmpty())
+    }
+
+    @Test
+    fun doneInTheSheetRecordsWhenAndMovesAtOnce() {
+        val s = LocalState(todos = mapOf("t1" to old)).withGrace(old, now = 1_000)
+        assertTrue("t1" in s.grace)
+        val done = s.withEdit("t1", mapOf(Field.DONE to true), now = 2_000)
+        assertEquals(old.copy(done = true, doneAt = 2_000, updatedAt = 2_000), done.todos["t1"])
+        assertEquals(setOf(Field.DONE), done.pending["t1"])
+        // 一覧で付いた猶予期間が残っていても、その場に残さない
+        assertFalse("t1" in done.grace)
+        assertFalse("t1" in s.withEdit("t1", mapOf(Field.IMPORTANT to true), now = 2_000).grace)
+        // 完了と関係のない編集では、完了時刻も猶予期間も変えない
+        val noted = done.copy(grace = s.grace).withEdit("t1", mapOf(Field.NOTE to "2本"), now = 3_000)
+        assertEquals(2_000L, noted.todos.getValue("t1").doneAt)
+        assertTrue("t1" in noted.grace)
+        val undone = done.withEdit("t1", mapOf(Field.DONE to false), now = 4_000).todos.getValue("t1")
+        assertFalse(undone.done)
+        assertNull(undone.doneAt)
+        // 先に削除された TODO には何もしない
+        assertSame(s, s.withEdit("gone", mapOf(Field.DONE to true), now = 2_000))
+    }
+
+    @Test
     fun pendingFieldsAccumulate() {
         val s = LocalState().withPending("t1", listOf(Field.TITLE)).withPending("t1", listOf(Field.DONE, Field.TITLE))
             .withPending("t2", listOf(Field.ORDER))
