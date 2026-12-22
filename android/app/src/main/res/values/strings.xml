@@ -102,7 +102,7 @@
     <!-- エラー -->
     <string name="error_offline">オフラインのため実行できません</string>
     <string name="error_not_allowed">このアカウントは家族を作成できません</string>
-    <string name="error_invite_not_allowed">招待コードを発行できるのは、家族を作れる人だけです</string>
+    <string name="error_invite_not_allowed">このアカウントは招待コードを発行できません</string>
     <string name="error_already_member">すでに家族のメンバーです</string>
     <string name="error_invalid_code">招待コードが正しくありません</string>
     <string name="error_code_used">この招待コードは使用済みです</string>
