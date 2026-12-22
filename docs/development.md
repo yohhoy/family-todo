@@ -73,7 +73,7 @@ Claude Code に `JAVA_HOME` が渡らないときは、各自の `~/.claude/sett
 ### うまく動かないとき
 
 - Firebase エミュレータが `java -version` で失敗する: `JAVA_HOME` が無い（macOS の `/usr/bin/java` は `JAVA_HOME` を見る）
-- Gradle が「SDK location not found」で止まる: `ANDROID_HOME` も `local.properties` も無い
+- Gradle が「SDK location not found」で止まる: `ANDROID_HOME` が無く、`android/local.properties` にも `sdk.dir` の行が無い。`local.properties` を書き換えたときに `sdk.dir` を消していないかを見る
 
 ## アプリのビルド（`android/`）
 
@@ -83,7 +83,13 @@ cd android
 ```
 
 - `app/google-services.json` を置くと Google Services プラグインが有効になる。無くてもビルドは通るが Firebase は動かない
-- `local.properties` に Workers の URL を書く: `familytodo.workerBaseUrl=https://family-todo-workers.<サブドメイン>.workers.dev`
+- `local.properties`（`android/` 直下）に、Android SDK の場所と Workers の URL を書く。`sdk.dir` は Android Studio が自動で書くので、すでにあれば消さずに `familytodo.workerBaseUrl` の行だけを足す。`ANDROID_HOME` を設定してあれば、`sdk.dir` は無くてもよい
+
+  ```
+  sdk.dir=/Users/<ユーザー名>/Library/Android/sdk
+  familytodo.workerBaseUrl=https://family-todo-workers.<サブドメイン>.workers.dev
+  ```
+
 - リリース署名は `keystore.properties`（`android/` 直下）に書く:
 
   ```
@@ -93,7 +99,8 @@ cd android
   keyPassword=...
   ```
 
-  `storeFile` は `android/` からの相対パス。
+  `storeFile` は `android/` からの相対パス。`storePassword` と `keyPassword` には、同じキーストアのパスワードを書く（`docs/server-setup.md` の1章の手順で作った鍵では、2つは同じになる）。
+- リリース版は `scripts/check_release.sh` で作る。署名の確認と実機への入れ方は `docs/server-setup.md` の7章
 
 ## サーバー側の反映（`worker/` と `firebase/`）
 
