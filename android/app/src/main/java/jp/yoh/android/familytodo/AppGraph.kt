@@ -11,18 +11,23 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
+import java.time.LocalDate
 import jp.yoh.android.familytodo.data.LocalStore
+import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.TodoRepository
 import jp.yoh.android.familytodo.data.WorkersApi
+import jp.yoh.android.familytodo.notice.DueReminder
+import jp.yoh.android.familytodo.notice.Notifier
 import jp.yoh.android.familytodo.sync.SyncEngine
 import jp.yoh.android.familytodo.sync.Work
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /** アプリ全体で1つずつ使う部品 */
-class AppGraph(context: Context) {
+class AppGraph(private val context: Context) {
     val auth: () -> FirebaseAuth = { FirebaseAuth.getInstance() }
     val db: () -> FirebaseFirestore = { FirebaseFirestore.getInstance() }
     val store = LocalStore(context)
@@ -35,6 +40,7 @@ class AppGraph(context: Context) {
             // FCM にはエミュレータが無く、登録が終わらないので行わない
             if (!BuildConfig.USE_FIREBASE_EMULATORS) FirebaseMessaging.getInstance().subscribeToTopic(topic).await()
         },
+        onAssigned = ::showAssigned,
     )
 
     /**
@@ -42,6 +48,14 @@ class AppGraph(context: Context) {
      * TODO の操作はここで最後まで行う。
      */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** 担当のお知らせを出す（設計書9章）。設定でオフなら出さない */
+    fun showAssigned(todos: List<TodoItem>) {
+        appScope.launch {
+            val settings = store.current().settings
+            if (settings.assignedNotice) Notifier.showAssigned(context, todos, LocalDate.now(), settings.relativeDays)
+        }
+    }
 
     /** エミュレータ用の設定では ID を得られないので、テストではここに入れる */
     @Volatile
@@ -61,6 +75,8 @@ class FamilyTodoApp : Application() {
         super.onCreate()
         if (BuildConfig.USE_FIREBASE_EMULATORS) useFirebaseEmulators()
         Work.schedulePeriodic(this)
+        Notifier.createChannels(this)
+        graph.appScope.launch { DueReminder.run(this@FamilyTodoApp) }
     }
 
     /**

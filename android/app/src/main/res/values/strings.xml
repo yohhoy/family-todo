@@ -93,11 +93,27 @@
     <string name="widget_transparency_lead">すべてのウィジェットに使います。壁紙によっては文字が読みにくくなります。</string>
     <string name="relative_days">昨日・今日・明日と表示</string>
     <string name="relative_days_lead">オフにすると、「12/18」のような日付で表示します。ウィジェットにも使います。</string>
+    <string name="notice_due">期限のお知らせ</string>
+    <string name="notice_due_lead">今日が期限の、自分の担当と割当者なしのTODOを、1日1回まとめて知らせます。</string>
+    <string name="notice_due_hour">お知らせの時刻: %1$d時</string>
+    <string name="notice_due_hour_lead">電池の節約のため、1時間ほど遅れることがあります。</string>
+    <string name="notice_assigned">担当のお知らせ</string>
+    <string name="notice_assigned_lead">家族があなたを割当者にしたときに知らせます。</string>
+    <string name="notice_not_permitted">通知が許可されていません</string>
+    <string name="notice_open_settings">設定を開く</string>
     <string name="invite">招待コードを発行</string>
     <string name="invite_code">招待コード: %1$s</string>
     <string name="invite_expires">%1$s まで有効。1回だけ使えます。</string>
     <string name="copy">コピー</string>
     <string name="copied">コピーしました</string>
+
+    <!-- お知らせ（端末の通知） -->
+    <string name="notice_due_title">今日が期限のTODO %1$d件</string>
+    <string name="notice_overdue_count">期限切れ %1$d件</string>
+    <string name="notice_rest">ほか%1$d件</string>
+    <string name="notice_assigned_title">担当になりました</string>
+    <string name="notice_assigned_title_many">%1$d件の担当になりました</string>
+    <string name="notice_with_due">%1$s（期限 %2$s）</string>
 
     <!-- エラー -->
     <string name="error_offline">オフラインのため実行できません</string>

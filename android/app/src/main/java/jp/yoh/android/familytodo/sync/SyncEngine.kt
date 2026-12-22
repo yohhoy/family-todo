@@ -21,6 +21,7 @@ import jp.yoh.android.familytodo.data.toCategory
 import jp.yoh.android.familytodo.data.toTimestamp
 import jp.yoh.android.familytodo.data.toTodo
 import jp.yoh.android.familytodo.data.withFieldsOf
+import jp.yoh.android.familytodo.notice.newlyAssigned
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +54,8 @@ class SyncEngine(
     private val isOnline: () -> Boolean = { true },
     /** FCM のトピックに登録し、終わるまで待つ */
     private val subscribe: suspend (topic: String) -> Unit,
+    /** 家族が自分を割当者にした TODO が見つかった（設計書9章） */
+    private val onAssigned: (List<TodoItem>) -> Unit = {},
 ) {
     private val mutex = Mutex()
 
@@ -141,9 +144,14 @@ class SyncEngine(
         // サーバー指定の読み取りでも、端末の未送信の書き込みは重なって返る
         val unsentIds = docs.filter { it.metadata.hasPendingWrites() }.map { it.id }.toSet()
         val todos = docs.mapNotNull { it.toTodo() }
-        store.update {
-            it.merged(Fetched(memberUids, memberNames, changedAt, categories, todos, full = needFull, unsentIds), now)
+        var assigned = emptyList<TodoItem>()
+        store.update { before ->
+            before.merged(Fetched(memberUids, memberNames, changedAt, categories, todos, full = needFull, unsentIds), now).also {
+                // 全件を取り直したときは、前から担当だったものと見分けられないので知らせない（設計書9章）
+                assigned = if (needFull) emptyList() else newlyAssigned(before, it)
+            }
         }
+        if (assigned.isNotEmpty()) onAssigned(assigned)
         ensureTopic(familyId)
         return SyncResult.Ok(changed = true)
     }
@@ -196,8 +204,9 @@ fun LocalState.pruned(now: Long, zone: ZoneId = ZoneId.systemDefault()): LocalSt
     return copy(todos = keep, grace = grace.filterValues { it.until > now })
 }
 
-/** 別のアカウントでサインインしたときは、端末内のデータを捨てる（端末の設定は残す） */
-fun LocalState.forUser(uid: String): LocalState = if (this.uid == uid) this else LocalState(uid = uid, settings = settings)
+/** 別のアカウントでサインインしたときは、端末内のデータを捨てる（端末の設定と、期限のお知らせを判定した日は残す） */
+fun LocalState.forUser(uid: String): LocalState =
+    if (this.uid == uid) this else LocalState(uid = uid, settings = settings, dueCheckedOn = dueCheckedOn)
 
 /** 初回と、25日以上取得していない端末は全件を取り直す */
 fun LocalState.needsFullFetch(now: Long): Boolean =

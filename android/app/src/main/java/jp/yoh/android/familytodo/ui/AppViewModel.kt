@@ -195,7 +195,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ----- 一覧 -----
 
-    /** アプリを開いたウィジェット。一覧のタブをその対象に切り替えたら null に戻す（設計書5章） */
+    /**
+     * アプリを開いたウィジェット。一覧のタブをその対象に切り替えたら null に戻す（設計書5章）。
+     * お知らせから開いたときは INVALID_APPWIDGET_ID で、対象の無いウィジェットと同じ「自分の担当」になる（設計書9章）
+     */
     var openedFromWidget by mutableStateOf<Int?>(null)
 
     /** 手動更新（設計書4章）。定期更新と同じ取得処理をすぐに1回行う */
@@ -254,6 +257,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setGraceSeconds(seconds: Int) = op { repo.setGraceSeconds(seconds) }
     fun setWidgetTransparency(percent: Int) = op { repo.setWidgetTransparency(percent) }
     fun setRelativeDays(on: Boolean) = op { repo.setRelativeDays(on) }
+    fun setDueNotice(on: Boolean, hour: Int) = op { repo.setDueNotice(on, hour) }
+    fun setAssignedNotice(on: Boolean) = op { repo.setAssignedNotice(on) }
+    fun setNoticePermissionAsked() = op { repo.setNoticePermissionAsked() }
 
     /** カテゴリの削除は Workers が行う（設計書12章）。途中で止まったものも同じ呼び出しで再開する */
     fun deleteCategory(id: String, moveTo: String) = runBusy {

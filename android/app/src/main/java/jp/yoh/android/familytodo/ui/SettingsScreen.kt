@@ -3,6 +3,8 @@ package jp.yoh.android.familytodo.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
@@ -53,12 +55,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Category
+import jp.yoh.android.familytodo.data.DeviceSettings
 import jp.yoh.android.familytodo.data.Invite
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.limit
+import jp.yoh.android.familytodo.notice.Notifier
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 
@@ -69,7 +74,7 @@ private val CategorySaver = Saver<Category?, String>(
 )
 
 /**
- * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、ウィジェットの透過度、日付の表示、招待コード）。
+ * 設定（設計書3章）。カテゴリ管理と、ふだんは折り畳んだ「詳細設定」（ニックネーム、猶予期間、ウィジェットの透過度、日付の表示、お知らせ、招待コード）。
  */
 @Composable
 fun SettingsScreen(vm: AppViewModel, state: LocalState, busy: Boolean, invite: Invite?, snackbar: SnackbarHostState, onBack: () -> Unit) {
@@ -175,6 +180,7 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
             onChange = vm::setWidgetTransparency,
         )
         SettingSwitch(R.string.relative_days, R.string.relative_days_lead, state.settings.relativeDays, vm::setRelativeDays)
+        NoticeSettings(vm, state.settings, context)
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = vm::issueInvite, enabled = !busy) { Text(stringResource(R.string.invite)) }
         invite?.let { inv ->
@@ -194,6 +200,33 @@ private fun AdvancedSettings(vm: AppViewModel, state: LocalState, busy: Boolean,
     }
 }
 
+/** お知らせ（設計書9章）。端末の設定で許可されていないあいだは、その旨と、端末の通知設定を開くボタンを出す */
+@Composable
+private fun NoticeSettings(vm: AppViewModel, settings: DeviceSettings, context: Context) {
+    // 端末の設定で変えて戻ってきたときに、見直す
+    var permitted by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        permitted = Notifier.isPermitted(context)
+        onPauseOrDispose {}
+    }
+    SettingSwitch(R.string.notice_due, R.string.notice_due_lead, settings.dueNotice) { vm.setDueNotice(it, settings.dueNoticeHour) }
+    if (settings.dueNotice) {
+        SettingSlider(
+            R.string.notice_due_hour, R.string.notice_due_hour_lead,
+            saved = settings.dueNoticeHour, max = Limits.MAX_NOTICE_HOUR, step = 1, min = Limits.MIN_NOTICE_HOUR,
+        ) { vm.setDueNotice(true, it) }
+    }
+    SettingSwitch(R.string.notice_assigned, R.string.notice_assigned_lead, settings.assignedNotice, vm::setAssignedNotice)
+    if (!permitted && (settings.dueNotice || settings.assignedNotice)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.notice_not_permitted), color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }) { Text(stringResource(R.string.notice_open_settings)) }
+        }
+    }
+}
+
 /** オンとオフを切り替える行。押すのは行全体（読み上げで名前のない部品を作らない） */
 @Composable
 private fun SettingSwitch(@StringRes label: Int, @StringRes lead: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -209,10 +242,10 @@ private fun SettingSwitch(@StringRes label: Int, @StringRes lead: Int, checked: 
     }
 }
 
-/** 0 から max までを step 刻みで選ぶスライダー。label には値が入る。指を離したときに onChange を呼ぶ */
+/** min から max までを step 刻みで選ぶスライダー。label には値が入る。指を離したときに onChange を呼ぶ */
 @Composable
-private fun SettingSlider(@StringRes label: Int, @StringRes lead: Int, saved: Int, max: Int, step: Int, onChange: (Int) -> Unit) {
-    val slider = remember(saved) { SliderState(value = saved.toFloat(), steps = max / step - 1, trackRange = 0f..max.toFloat()) }
+private fun SettingSlider(@StringRes label: Int, @StringRes lead: Int, saved: Int, max: Int, step: Int, min: Int = 0, onChange: (Int) -> Unit) {
+    val slider = remember(saved) { SliderState(value = saved.toFloat(), steps = (max - min) / step - 1, trackRange = min.toFloat()..max.toFloat()) }
     val text = stringResource(label, slider.value.roundToInt())
     Text(text)
     Slider(

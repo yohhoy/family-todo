@@ -6,6 +6,9 @@ import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.WriteBatch
+import java.time.ZoneId
+import jp.yoh.android.familytodo.notice.DueReminder
+import jp.yoh.android.familytodo.notice.dueNoticeStarted
 import jp.yoh.android.familytodo.sync.Work
 import jp.yoh.android.familytodo.widget.Widgets
 
@@ -313,6 +316,23 @@ class TodoRepository(
     suspend fun setRelativeDays(on: Boolean) {
         store.update { it.copy(settings = it.settings.copy(relativeDays = on)) }
         Widgets.updateAll(context)
+    }
+
+    /** 期限のお知らせのオン／オフと時刻（設計書9章）。その時刻を今日すでに過ぎていれば、翌日から出す */
+    suspend fun setDueNotice(on: Boolean, hour: Int) {
+        store.update {
+            it.copy(settings = it.settings.copy(dueNotice = on, dueNoticeHour = hour.coerceIn(Limits.MIN_NOTICE_HOUR, Limits.MAX_NOTICE_HOUR)))
+                .dueNoticeStarted(System.currentTimeMillis(), ZoneId.systemDefault())
+        }
+        DueReminder.run(context)
+    }
+
+    suspend fun setAssignedNotice(on: Boolean) {
+        store.update { it.copy(settings = it.settings.copy(assignedNotice = on)) }
+    }
+
+    suspend fun setNoticePermissionAsked() {
+        store.update { it.copy(settings = it.settings.copy(noticePermissionAsked = true)) }
     }
 
     suspend fun removeWidgets(appWidgetIds: IntArray) {

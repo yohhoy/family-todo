@@ -6,6 +6,7 @@ import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.data.sameField
+import jp.yoh.android.familytodo.notice.assignedByReconcile
 
 /**
  * 未送信だった操作1件を、サーバーの内容と突き合わせた結果（設計書11章「即応性と通信量の改善」の1）。
@@ -74,6 +75,7 @@ fun LocalState.withoutChecked(checked: LocalState): LocalState {
 /**
  * 未送信の操作をすべてサーバーの内容と突き合わせ、済んだ記録を消す（NotifyWorker から呼ぶ）。
  * 戻り値は、失われた変更があったか。
+ * [onAssigned] には、家族が自分を割当者にしたと分かった TODO を渡す（設計書9章）。
  * サーバーの読み取りを待つ間に次の操作があったものは、読んだ内容が古いので何もしない。次の操作で登録し直された作業が突き合わせる
  */
 suspend fun reconcilePending(
@@ -81,15 +83,18 @@ suspend fun reconcilePending(
     update: suspend ((LocalState) -> LocalState) -> Unit,
     readTodo: suspend (id: String) -> TodoItem?,
     readCategory: suspend (id: String) -> Category?,
+    onAssigned: (List<TodoItem>) -> Unit = {},
 ): Boolean {
     val snapshot = current()
     var lost = false
+    val assigned = mutableMapOf<String, TodoItem>()
     for ((id, fields) in snapshot.pending) {
         val server = readTodo(id)
         update { s ->
             if (!s.sameTodoOp(snapshot, id)) return@update s
             val r = reconcile(fields, s.todos[id], server)
             if (r.lost) lost = true
+            if (r.todo != null && assignedByReconcile(fields, s.todos[id], r.todo, s.uid)) assigned[id] = r.todo
             s.copy(todos = if (r.todo == null) s.todos - id else s.todos + (id to r.todo))
         }
     }
@@ -103,5 +108,6 @@ suspend fun reconcilePending(
         }
     }
     update { it.withoutChecked(snapshot) }
+    if (assigned.isNotEmpty()) onAssigned(assigned.values.toList())
     return lost
 }

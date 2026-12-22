@@ -2,6 +2,7 @@ package jp.yoh.android.familytodo.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.time.LocalDate
+import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.ui.AddTodoSheet
@@ -36,9 +39,9 @@ import jp.yoh.android.familytodo.ui.targetName
 import kotlinx.coroutines.launch
 
 /**
- * ウィジェットから開く追加・編集シート（設計書5章・15章）。
+ * ウィジェットから開く追加・編集シート（設計書5章・15章）。編集シートは、お知らせ（設計書9章）からも開く。
  * Glance はウィジェット内にシートを出せないため、透明な背景の Activity としてホーム画面の上に重ねる。
- * exported="false" で、ウィジェットの PendingIntent 経由でだけ開く。
+ * exported="false" で、ウィジェットとお知らせの PendingIntent 経由でだけ開く。
  */
 class WidgetSheetActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -46,6 +49,7 @@ class WidgetSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val todoId = intent.getStringExtra(Widgets.KEY_TODO_ID.name)
+        val fromNotice = intent.getBooleanExtra(EXTRA_FROM_NOTICE, false)
         val appWidgetId = intent.getIntExtra(Widgets.KEY_APPWIDGET_ID.name, AppWidgetManager.INVALID_APPWIDGET_ID)
         setContent {
             FamilyTodoTheme {
@@ -53,6 +57,16 @@ class WidgetSheetActivity : ComponentActivity() {
                 val s = state ?: return@FamilyTodoTheme
                 if (s.familyId == null) {
                     LaunchedEffect(Unit) { finish() }
+                    return@FamilyTodoTheme
+                }
+                // お知らせのあとに完了か削除されていたら、シートの代わりに一覧を開く。
+                // 決めるのは開いたときだけ（シートでの削除や、開いている間の家族の完了では一覧に移らない）
+                val openList = rememberSaveable { fromNotice && s.todos[todoId]?.done != false }
+                if (openList) {
+                    LaunchedEffect(Unit) {
+                        startActivity(MainActivity.mineIntent(this@WidgetSheetActivity))
+                        finish()
+                    }
                     return@FamilyTodoTheme
                 }
                 val today = LocalDate.now()
@@ -81,6 +95,15 @@ class WidgetSheetActivity : ComponentActivity() {
         fun addParams(appWidgetId: Int): ActionParameters = actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)
 
         fun editParams(todoId: String): ActionParameters = actionParametersOf(Widgets.KEY_TODO_ID to todoId)
+
+        private const val EXTRA_FROM_NOTICE = "fromNotice"
+
+        /** お知らせから編集シートを開く。identifier で、TODO ごとに別の PendingIntent にする */
+        fun noticeIntent(context: Context, todoId: String): Intent = Intent(context, WidgetSheetActivity::class.java)
+            .setIdentifier(todoId)
+            .putExtra(Widgets.KEY_TODO_ID.name, todoId)
+            .putExtra(EXTRA_FROM_NOTICE, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
     }
 }
 

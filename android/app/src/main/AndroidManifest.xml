@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- お知らせ（設計書9章）と、再起動のあとのアラームの登録し直し -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
       TODO のデータ（DataStore と Firestore のキャッシュ）は自動バックアップと端末間の移行から外す（設計書15章）。
@@ -31,7 +34,7 @@
         </activity>
 
         <!--
-          ウィジェットから開く追加・編集シート。他のアプリから編集や削除の画面を起動させないよう公開しない（設計書15章）
+          ウィジェットとお知らせから開く追加・編集シート。他のアプリから編集や削除の画面を起動させないよう公開しない（設計書15章）
         -->
         <activity
             android:name=".widget.WidgetSheetActivity"
@@ -63,6 +66,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/todo_widget_info" />
+        </receiver>
+
+        <!-- 期限のお知らせのアラーム。OS が送る再起動などの知らせは、公開しなくても届く -->
+        <receiver
+            android:name=".notice.DueReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
 
         <!-- 家族の端末からの「更新あり」通知を受ける -->

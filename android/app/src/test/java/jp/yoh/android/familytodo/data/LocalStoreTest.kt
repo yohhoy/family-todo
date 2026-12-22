@@ -48,7 +48,12 @@ class LocalStoreTest {
                 widgetTargets = mapOf(1 to ViewTarget.Mine, 2 to ViewTarget.Important, 3 to ViewTarget.OfCategory("c1")),
                 widgetTransparency = 40,
                 relativeDays = false,
+                dueNotice = false,
+                dueNoticeHour = 20,
+                assignedNotice = false,
+                noticePermissionAsked = true,
             ),
+            dueCheckedOn = "2026-12-18",
         )
         assertEquals(state, read(write(state)))
     }

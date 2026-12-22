@@ -74,6 +74,7 @@ class NotifyWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 update = { store.update(it) },
                 readTodo = { Refs.todos(db, familyId).document(it).get(Source.SERVER).await().toTodo() },
                 readCategory = { Refs.categories(db, familyId).document(it).get(Source.SERVER).await().toCategory() },
+                onAssigned = graph::showAssigned,
             )
         } catch (e: CancellationException) {
             throw e // 次の操作で登録し直された

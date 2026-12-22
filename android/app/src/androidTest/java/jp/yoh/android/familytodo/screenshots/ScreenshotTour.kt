@@ -110,6 +110,8 @@ class ScreenshotTour {
             compose.onNodeWithText(s(R.string.invite)).performScrollTo().performClick()
             textAfter(s(R.string.invite_code, ""))
             shot("13_settings_advanced")
+            // 画面の外にあると、名前と同じ高さのボタンを選べない
+            compose.onNodeWithText(SCHOOL).performScrollTo()
             categoryDeleteButton(SCHOOL).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.category_delete_title, SCHOOL))) }
             shot("14_category_delete")

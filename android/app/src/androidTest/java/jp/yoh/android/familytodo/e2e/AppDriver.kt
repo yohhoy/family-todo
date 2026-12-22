@@ -1,5 +1,6 @@
 package jp.yoh.android.familytodo.e2e
 
+import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -49,11 +50,16 @@ import org.junit.Assert.assertTrue
 /**
  * E2E とスクリーンショットで共有する、アプリの画面操作。
  * 画面の文言はリソースから取り、文言を変えてもテストが壊れないようにする。
+ * 通知の許可を求める画面が操作のじゃまをしないよう、先に許可しておく（[grantNotices] が false なら許可しない）。
  */
-class AppDriver(private val compose: ComposeTestRule) {
+class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = true) {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     val context = instrumentation.targetContext
     val device: UiDevice = UiDevice.getInstance(instrumentation)
+
+    init {
+        if (grantNotices) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     fun s(@StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
 

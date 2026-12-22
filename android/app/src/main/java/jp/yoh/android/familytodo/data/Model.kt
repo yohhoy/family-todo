@@ -11,6 +11,10 @@ object Limits {
     const val MAX_GRACE_SECONDS = 10
     const val DEFAULT_GRACE_SECONDS = 5
     const val MAX_WIDGET_TRANSPARENCY = 80
+    /** 期限のお知らせの時刻（時）。遅れて日付をまたがないよう、夜遅くは選べない（設計書9章） */
+    const val MIN_NOTICE_HOUR = 5
+    const val MAX_NOTICE_HOUR = 21
+    const val DEFAULT_NOTICE_HOUR = 8
     const val WIDGET_TRANSPARENCY_STEP = 10
     /** 文字の後ろが透ける割合（%）の上限。背景の透過度がこれを超えたら、下地を敷いて補う（設計書5章） */
     const val MAX_WIDGET_TEXT_TRANSPARENCY = 30
@@ -116,6 +120,12 @@ data class DeviceSettings(
     val widgetTransparency: Int = 0,
     /** 昨日・今日・明日の日付を、その言葉で出す（設計書7章） */
     val relativeDays: Boolean = true,
+    /** 期限のお知らせと、その時刻（時）。担当のお知らせ（設計書9章） */
+    val dueNotice: Boolean = true,
+    val dueNoticeHour: Int = Limits.DEFAULT_NOTICE_HOUR,
+    val assignedNotice: Boolean = true,
+    /** 通知の許可を求めたことがある。求めるのは1回だけ */
+    val noticePermissionAsked: Boolean = false,
 ) {
     /** ウィジェットの表示対象 */
     fun widgetTarget(appWidgetId: Int): ViewTarget = widgetTargets[appWidgetId] ?: ViewTarget.DEFAULT
@@ -170,6 +180,8 @@ data class LocalState(
     val pendingCategorySeq: Map<String, Long> = emptyMap(),
     val grace: Map<String, GraceMark> = emptyMap(),
     val settings: DeviceSettings = DeviceSettings(),
+    /** 期限のお知らせを最後に判定した日 "YYYY-MM-DD"。同じ日に2回出さない（設計書15章） */
+    val dueCheckedOn: String? = null,
 ) {
     /** 表示に使うカテゴリ（削除中を含む）。order、名前の順 */
     val sortedCategories: List<Category>
