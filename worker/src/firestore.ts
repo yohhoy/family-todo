@@ -97,11 +97,14 @@ export class FirestoreError extends Error {
 
 export type Write = Record<string, unknown>;
 
+/** 1回の commit にまとめる書き込みの数。Workers の外部通信の回数の上限に当たりにくいよう、まとめて送る */
+export const COMMIT_BATCH = 400;
+
 /** 1つのフィールドへの書き込み。path は区切り済みのセグメント列 */
 export type FieldUpdate = [segments: string[], value: unknown];
 
 export interface StructuredQuery {
-  from: { collectionId: string; allDescendants?: boolean }[];
+  from: { collectionId: string }[];
   where?: unknown;
   limit?: number;
   select?: { fields: { fieldPath: string }[] };
@@ -175,11 +178,10 @@ export class Firestore {
   }
 
   /** parentPath の下で構造化クエリを実行する（"" はルート） */
-  async runQuery(parentPath: string, query: StructuredQuery, transaction?: string): Promise<Doc[]> {
+  async runQuery(parentPath: string, query: StructuredQuery): Promise<Doc[]> {
     const parent = parentPath ? this.name(parentPath) : this.root;
     const rows = (await this.call("POST", `${this.baseUrl}/${parent}:runQuery`, {
       structuredQuery: query,
-      ...(transaction ? { transaction } : {}),
     })) as { document?: RawDoc }[];
     return rows.filter((r) => r.document).map((r) => this.toDoc(r.document!));
   }
@@ -215,6 +217,11 @@ export class Firestore {
   async commit(writes: Write[], transaction?: string): Promise<void> {
     if (writes.length === 0 && !transaction) return;
     await this.call("POST", `${this.baseUrl}/${this.root}:commit`, { writes, ...(transaction ? { transaction } : {}) });
+  }
+
+  /** 件数の多い書き込みを、COMMIT_BATCH 件ずつに分けて送る。全体は1つのトランザクションにならない */
+  async commitInBatches(writes: Write[]): Promise<void> {
+    for (let i = 0; i < writes.length; i += COMMIT_BATCH) await this.commit(writes.slice(i, i + COMMIT_BATCH));
   }
 
   // ----- 書き込みの組み立て -----
@@ -287,16 +294,12 @@ export class Firestore {
   async runTransaction<T>(fn: (tx: string) => Promise<{ writes: Write[]; result: T }>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const tx = await this.beginTransaction();
-      let committed = false;
       try {
         const { writes, result } = await fn(tx);
         await this.commit(writes, tx);
-        committed = true;
         return result;
       } catch (e) {
-        if (!committed) {
-          await this.rollback(tx).catch(() => undefined);
-        }
+        await this.rollback(tx).catch(() => undefined);
         const retryable = e instanceof FirestoreError && e.status === "ABORTED";
         if (retryable && attempt < 4) {
           await this.sleep(Math.random() * 200 * 2 ** attempt);

@@ -1,6 +1,5 @@
 package jp.yoh.android.familytodo.notice
 
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import jp.yoh.android.familytodo.data.Field
@@ -22,7 +21,7 @@ data class DueDigest(val todos: List<TodoItem>, val overdue: Int)
 fun LocalState.dueDigest(now: Long, zone: ZoneId, titleComparator: Comparator<String>): DueDigest? {
     if (uid == null || familyId == null || notMember) return null
     val mine = todos.filterValues { !it.done && (it.assigneeUid == null || it.assigneeUid == uid) }
-    val today = dateOf(now, zone)
+    val today = Ordering.dateOf(now, zone)
     // 並び順は一覧の処理に任せる。「自分の担当」として並べるため、割当者をそろえて渡す
     val rows = Ordering.rows(
         copy(todos = mine.mapValues { (_, t) -> t.copy(assigneeUid = uid) }, grace = emptyMap()),
@@ -35,30 +34,28 @@ fun LocalState.dueDigest(now: Long, zone: ZoneId, titleComparator: Comparator<St
 
 /** 期限のお知らせを今出すか。設定の時刻を過ぎていて、今日はまだ判定していないとき */
 fun LocalState.isDueNoticeTime(now: Long, zone: ZoneId): Boolean =
-    settings.dueNotice && dueCheckedOn != null && dueCheckedOn != dateOf(now, zone).toString() && now >= noticeTimeOf(dateOf(now, zone), zone)
+    settings.dueNotice && dueCheckedOn != null && dueCheckedOn != Ordering.dateOf(now, zone).toString() && now >= noticeTimeOf(Ordering.dateOf(now, zone), zone)
 
 /** 今日の判定を済ませた状態。対象が無くて出さなかった日も同じ */
-fun LocalState.dueChecked(now: Long, zone: ZoneId): LocalState = copy(dueCheckedOn = dateOf(now, zone).toString())
+fun LocalState.dueChecked(now: Long, zone: ZoneId): LocalState = copy(dueCheckedOn = Ordering.dateOf(now, zone).toString())
 
 /**
  * お知らせの時刻を決めた直後（初めての起動、時刻の変更、オンにしたとき）の状態。
  * その時刻を今日すでに過ぎていれば、今日は判定済みとして扱い、翌日から出す
  */
 fun LocalState.dueNoticeStarted(now: Long, zone: ZoneId): LocalState {
-    val today = dateOf(now, zone)
+    val today = Ordering.dateOf(now, zone)
     return if (now >= noticeTimeOf(today, zone)) dueChecked(now, zone) else copy(dueCheckedOn = dueCheckedOn ?: today.minusDays(1).toString())
 }
 
 /** 次に期限のお知らせを判定する時刻。今日の判定が済んでいれば翌日 */
 fun LocalState.nextDueNoticeAt(now: Long, zone: ZoneId): Long {
-    val today = dateOf(now, zone)
+    val today = Ordering.dateOf(now, zone)
     return noticeTimeOf(if (dueCheckedOn == today.toString()) today.plusDays(1) else today, zone)
 }
 
 private fun LocalState.noticeTimeOf(day: LocalDate, zone: ZoneId): Long =
     day.atTime(settings.dueNoticeHour, 0).atZone(zone).toInstant().toEpochMilli()
-
-private fun dateOf(now: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
 
 /**
  * 差分取得の前後を比べ、家族が自分を割当者にした未完了の TODO を返す。

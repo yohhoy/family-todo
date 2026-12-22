@@ -170,7 +170,7 @@ fun formatDue(due: String, today: LocalDate, relative: Boolean): String {
 
 /** 日時を、日付だけの形で（履歴の完了日） */
 internal fun formatDoneDay(ms: Long, today: LocalDate, relative: Boolean, zone: ZoneId = ZoneId.systemDefault()): String =
-    formatDay(Instant.ofEpochMilli(ms).atZone(zone).toLocalDate(), today, relative)
+    formatDay(Ordering.dateOf(ms, zone), today, relative)
 
 private fun formatDay(d: LocalDate, today: LocalDate, relative: Boolean): String = when {
     relative && d == today.minusDays(1) -> "昨日"

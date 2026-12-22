@@ -6,7 +6,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
-import java.time.Instant
 import java.time.ZoneId
 import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.Field
@@ -39,7 +38,7 @@ sealed interface SyncResult {
 }
 
 /**
- * サーバーからの取得（設計書11章）。FCM を受けたとき、1時間おきの定期更新、手動更新のどれも、この1つの処理で行う。
+ * サーバーからの取得（設計書11章）。起動時、FCM を受けたとき、1時間おきの定期更新、手動更新のどれも、この1つの処理で行う。
  *
  * 1. 家族ドキュメントを1件読む（メンバーとニックネームもここから取る）
  * 2. changedAt が前回と同じなら、端末内のデータで描き直すだけ
@@ -127,7 +126,7 @@ class SyncEngine(
         val todosRef = Refs.todos(firestore, familyId)
         val docs: List<DocumentSnapshot>
         if (needFull) {
-            val startOfToday = Ordering.startOfDay(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate())
+            val startOfToday = Ordering.startOfDay(Ordering.dateOf(now))
             val undone = todosRef.whereEqualTo(Field.DONE, false).get(Source.SERVER).await()
             // 複合インデックス (done 昇順, doneAt 降順) に合わせて doneAt の新しい順に並べる（設計書13章）
             val doneToday = todosRef.whereEqualTo(Field.DONE, true)
@@ -197,7 +196,7 @@ internal suspend fun finishesWithin(timeoutMs: Long, block: suspend () -> Unit):
 
 /** 昨日以前に完了した TODO と、期限の切れた猶予期間を端末内から除く。「今日」は [now] の [zone] での日付 */
 fun LocalState.pruned(now: Long, zone: ZoneId = ZoneId.systemDefault()): LocalState {
-    val startOfToday = Ordering.startOfDay(Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), zone)
+    val startOfToday = Ordering.startOfDay(Ordering.dateOf(now, zone), zone)
     val keep = todos.filterValues { t ->
         !t.done || (t.doneAt ?: Long.MAX_VALUE) >= startOfToday || t.id in pending
     }

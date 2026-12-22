@@ -71,7 +71,7 @@ sealed interface ViewTarget {
     @Serializable
     data object Mine : ViewTarget
 
-    /** 重要マークの付いた TODO。担当者とカテゴリは問わない */
+    /** 重要マークの付いた TODO。割当者とカテゴリは問わない */
     @Serializable
     data object Important : ViewTarget
 

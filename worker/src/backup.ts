@@ -3,6 +3,7 @@
  * 管理者が PC から `tools/backup.ts` 経由で使う（docs/development.md）。
  * 読み込みは管理者権限で書くので、セキュリティルールは通らない。ルールと同じ入力チェックをここで行う。
  */
+import { newDocId } from "./app.ts";
 import { type Firestore, SERVER_TIME, type Write } from "./firestore.ts";
 
 export const BACKUP_FORMAT = "family-todo-backup";
@@ -114,13 +115,6 @@ export class BackupFormatError extends Error {
   }
 }
 
-const ID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-function randomId(): string {
-  const buf = new Uint8Array(20);
-  crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => ID_CHARS[b % ID_CHARS.length]).join("");
-}
-
 function parseTime(v: unknown, label: string, problems: string[]): Date | null {
   if (v === undefined || v === null) return null;
   const d = typeof v === "string" ? new Date(v) : null;
@@ -134,8 +128,6 @@ function parseTime(v: unknown, label: string, problems: string[]): Date | null {
 function isId(v: unknown): v is string {
   return typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 }
-
-const BATCH = 400;
 
 export async function importFamily(
   fs: Firestore,
@@ -154,7 +146,7 @@ export async function importFamily(
   const family = await fs.get(`families/${familyId}`);
   if (!family) throw new Error(`家族 ${familyId} が見つかりません`);
   const members = Array.isArray(family.data.memberUids) ? (family.data.memberUids as string[]) : [];
-  const newId = opts.newId ?? randomId;
+  const newId = opts.newId ?? newDocId;
   const base = `families/${familyId}`;
 
   const existingCats = new Set(await fs.listIds(`${base}/categories`));
@@ -241,7 +233,7 @@ export async function importFamily(
     }
   }
   if (opts.dryRun || writes.length === 0) return result;
-  for (let i = 0; i < writes.length; i += BATCH) await fs.commit(writes.slice(i, i + BATCH));
+  await fs.commitInBatches(writes);
   // 端末が差分取得で気づくよう、家族の changedAt も更新する
   await fs.commit([fs.update(base, [[["changedAt"], SERVER_TIME]])]);
   return result;

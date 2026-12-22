@@ -257,8 +257,7 @@ private fun SettingSlider(@StringRes label: Int, @StringRes lead: Int, saved: In
     Text(stringResource(lead), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** ニックネームの入力欄（家族の作成・参加と、詳細設定） */
-
+/** カテゴリ名の入力（追加と名前の変更）。やめたときは [onDone] に null を渡す */
 @Composable
 private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit) {
     // 名前の変更ではカーソルを末尾に置き、すぐ入力できるようにする

@@ -2,6 +2,7 @@ package jp.yoh.android.familytodo.data
 
 import android.content.Context
 import android.util.Log
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -64,6 +65,11 @@ class TodoRepository(
         // オフラインでも端末のキャッシュに入り、つながったときに送られる。完了は待たない。
         // 拒否されたときは、通知用の作業がサーバーから読み直して端末内を戻す（NotifyWorker）
         b.commit().addOnFailureListener { Log.w(TAG, "write rejected: ${it.javaClass.simpleName}") }
+    }
+
+    /** 変えた項目だけを書き、updatedAt も進める（TODO とカテゴリで共通） */
+    private fun WriteBatch.updateFields(ref: DocumentReference, changes: Map<String, Any?>) {
+        update(ref, changes + (Field.UPDATED_AT to FieldValue.serverTimestamp()))
     }
 
     private suspend fun afterChange(graceSeconds: Int) {
@@ -197,9 +203,7 @@ class TodoRepository(
         }
         newOrders.entries.chunked(400).forEach { chunk ->
             batch(familyId) { b ->
-                for ((tid, o) in chunk) {
-                    b.update(Refs.todos(db(), familyId).document(tid), Field.ORDER, o, Field.UPDATED_AT, FieldValue.serverTimestamp())
-                }
+                for ((tid, o) in chunk) b.updateFields(Refs.todos(db(), familyId).document(tid), mapOf(Field.ORDER to o))
             }
         }
         afterChange(state.settings.graceSeconds)
@@ -207,7 +211,7 @@ class TodoRepository(
 
     private fun writeTodo(familyId: String, id: String, changes: Map<String, Any?>) {
         val ref = Refs.todos(db(), familyId).document(id)
-        batch(familyId) { b -> b.update(ref, changes + (Field.UPDATED_AT to FieldValue.serverTimestamp())) }
+        batch(familyId) { b -> b.updateFields(ref, changes) }
     }
 
     // ----- カテゴリ -----
@@ -242,7 +246,7 @@ class TodoRepository(
         if (trimmed.isEmpty() || trimmed == c.name || c.deleting) return
         store.update { st -> st.categories[id]?.let { st.withCategory(it.copy(name = trimmed), listOf(CategoryField.NAME)) } ?: st }
         batch(familyId) { b ->
-            b.update(Refs.categories(db(), familyId).document(id), CategoryField.NAME, trimmed, CategoryField.UPDATED_AT, FieldValue.serverTimestamp())
+            b.updateFields(Refs.categories(db(), familyId).document(id), mapOf(CategoryField.NAME to trimmed))
         }
         afterChange(s.settings.graceSeconds)
     }
@@ -261,9 +265,7 @@ class TodoRepository(
             }
         }
         batch(familyId) { b ->
-            for ((cid, o) in written) {
-                b.update(Refs.categories(db(), familyId).document(cid), CategoryField.ORDER, o, CategoryField.UPDATED_AT, FieldValue.serverTimestamp())
-            }
+            for ((cid, o) in written) b.updateFields(Refs.categories(db(), familyId).document(cid), mapOf(CategoryField.ORDER to o))
         }
         afterChange(s.settings.graceSeconds)
     }
@@ -288,33 +290,37 @@ class TodoRepository(
         store.update { it.copy(pendingCategories = it.pendingCategories - id, pendingCategorySeq = it.pendingCategorySeq - id) }
     }
 
+    private suspend fun updateSettings(change: (DeviceSettings) -> DeviceSettings) {
+        store.update { it.copy(settings = change(it.settings)) }
+    }
+
     suspend fun setSortMode(mode: SortMode) {
-        store.update { it.copy(settings = it.settings.copy(sortMode = mode)) }
+        updateSettings { it.copy(sortMode = mode) }
         Widgets.updateAll(context)
     }
 
     suspend fun setGraceSeconds(seconds: Int) {
-        store.update { it.copy(settings = it.settings.copy(graceSeconds = seconds.coerceIn(0, Limits.MAX_GRACE_SECONDS))) }
+        updateSettings { it.copy(graceSeconds = seconds.coerceIn(0, Limits.MAX_GRACE_SECONDS)) }
     }
 
     private suspend fun setLastCategory(categoryId: String) {
-        store.update { it.copy(settings = it.settings.copy(lastCategoryId = categoryId)) }
+        updateSettings { it.copy(lastCategoryId = categoryId) }
     }
 
     suspend fun setWidgetTarget(appWidgetId: Int, target: ViewTarget) {
-        store.update { it.copy(settings = it.settings.copy(widgetTargets = it.settings.widgetTargets + (appWidgetId to target))) }
+        updateSettings { it.copy(widgetTargets = it.widgetTargets + (appWidgetId to target)) }
         Widgets.updateAll(context)
     }
 
     /** すべてのウィジェットの背景の透過度（設計書5章） */
     suspend fun setWidgetTransparency(percent: Int) {
-        store.update { it.copy(settings = it.settings.copy(widgetTransparency = normalizeWidgetTransparency(percent))) }
+        updateSettings { it.copy(widgetTransparency = normalizeWidgetTransparency(percent)) }
         Widgets.updateAll(context)
     }
 
     /** 昨日・今日・明日の日付を言葉で出すか（設計書7章）。ウィジェットの期限日にも使う */
     suspend fun setRelativeDays(on: Boolean) {
-        store.update { it.copy(settings = it.settings.copy(relativeDays = on)) }
+        updateSettings { it.copy(relativeDays = on) }
         Widgets.updateAll(context)
     }
 
@@ -322,21 +328,21 @@ class TodoRepository(
     suspend fun setDueNotice(on: Boolean, hour: Int) {
         store.update {
             it.copy(settings = it.settings.copy(dueNotice = on, dueNoticeHour = hour.coerceIn(Limits.MIN_NOTICE_HOUR, Limits.MAX_NOTICE_HOUR)))
-                .dueNoticeStarted(System.currentTimeMillis(), ZoneId.systemDefault())
+                .dueNoticeStarted(clock(), ZoneId.systemDefault())
         }
         DueReminder.run(context)
     }
 
     suspend fun setAssignedNotice(on: Boolean) {
-        store.update { it.copy(settings = it.settings.copy(assignedNotice = on)) }
+        updateSettings { it.copy(assignedNotice = on) }
     }
 
     suspend fun setNoticePermissionAsked() {
-        store.update { it.copy(settings = it.settings.copy(noticePermissionAsked = true)) }
+        updateSettings { it.copy(noticePermissionAsked = true) }
     }
 
     suspend fun removeWidgets(appWidgetIds: IntArray) {
-        store.update { it.copy(settings = it.settings.copy(widgetTargets = it.settings.widgetTargets - appWidgetIds.toSet())) }
+        updateSettings { it.copy(widgetTargets = it.widgetTargets - appWidgetIds.toSet()) }
     }
 
     companion object {

@@ -3,7 +3,6 @@ package jp.yoh.android.familytodo.sync
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import android.widget.Toast
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -111,7 +110,6 @@ class GraceExpiryWorker(context: Context, params: WorkerParameters) : CoroutineW
         val now = System.currentTimeMillis()
         applicationContext.graph.store.update { s -> s.copy(grace = s.grace.filterValues { it.until > now }) }
         Widgets.updateAll(applicationContext)
-        Log.d("GraceExpiry", "widgets re-sorted")
         return Result.success()
     }
 }

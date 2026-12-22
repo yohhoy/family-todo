@@ -1,9 +1,10 @@
 package jp.yoh.android.familytodo.data
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** 一覧の中での位置づけ（設計書7章） */
+/** 一覧の中での位置づけ（設計書7章）。宣言の順に、上から並べる */
 enum class TodoGroup {
     OVERDUE, IMPORTANT, OTHER, DONE;
 
@@ -26,6 +27,12 @@ object Ordering {
         val collator = java.text.Collator.getInstance()
         return Comparator { a, b -> collator.compare(a, b) }
     }
+
+    /** 手動順。order が同じものは作成時刻の古い順（設計書13章） */
+    val manualOrder: Comparator<TodoItem> = compareBy({ it.order }, { it.createdAt }, { it.id })
+
+    /** 時刻 [ms] の、[zone] での日付 */
+    fun dateOf(ms: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
 
     fun startOfDay(today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long =
         today.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -63,9 +70,11 @@ object Ordering {
         zone: ZoneId = ZoneId.systemDefault(),
     ): List<TodoRow> {
         val startOfToday = startOfDay(today, zone)
-        val todayStr = today.toString()
 
         class Keyed(val todo: TodoItem, val done: Boolean, val important: Boolean, val doneAt: Long?)
+
+        // 完了済は、完了した日のうちだけ出す（設計書6章）
+        fun isShown(done: Boolean, doneAt: Long?) = !done || (doneAt ?: Long.MAX_VALUE) >= startOfToday
 
         val keyed = state.todos.values
             .asSequence()
@@ -75,38 +84,33 @@ object Ordering {
                 if (!matches(t, target, state.uid, g)) return@mapNotNull null
                 if (g != null) Keyed(t, g.sortDone, g.sortImportant, g.sortDoneAt) else Keyed(t, t.done, t.important, t.doneAt)
             }
-            .filter { k ->
-                // 完了済は、完了した日のうちだけ出す（設計書6章）
-                val shownBySort = !k.done || (k.doneAt ?: Long.MAX_VALUE) >= startOfToday
-                val shownNow = !k.todo.done || (k.todo.doneAt ?: Long.MAX_VALUE) >= startOfToday
-                shownBySort || shownNow
-            }
+            .filter { isShown(it.done, it.doneAt) || isShown(it.todo.done, it.todo.doneAt) }
             .toList()
 
-        val manual = compareBy<Keyed>({ it.todo.order }, { it.todo.createdAt }, { it.todo.id })
+        val manual = compareBy<Keyed, TodoItem>(manualOrder) { it.todo }
         val within: Comparator<Keyed> = when (mode) {
             SortMode.MANUAL -> manual
-            SortMode.TITLE_ASC -> Comparator<Keyed> { a, b -> titleComparator.compare(a.todo.title, b.todo.title) }.then(manual)
-            SortMode.TITLE_DESC -> Comparator<Keyed> { a, b -> titleComparator.compare(b.todo.title, a.todo.title) }.then(manual)
+            SortMode.TITLE_ASC -> compareBy<Keyed, String>(titleComparator) { it.todo.title }.then(manual)
+            SortMode.TITLE_DESC -> compareByDescending<Keyed, String>(titleComparator) { it.todo.title }.then(manual)
         }
 
         fun groupOf(k: Keyed): TodoGroup = when {
             k.done -> TodoGroup.DONE
-            k.todo.dueDate != null && k.todo.dueDate < todayStr -> TodoGroup.OVERDUE
+            dueStatus(k.todo.dueDate, today) == DueStatus.OVERDUE -> TodoGroup.OVERDUE
             k.important -> TodoGroup.IMPORTANT
             else -> TodoGroup.OTHER
         }
 
-        val byGroup = keyed.groupBy(::groupOf)
-        val out = ArrayList<TodoRow>(keyed.size)
-        for (group in listOf(TodoGroup.OVERDUE, TodoGroup.IMPORTANT, TodoGroup.OTHER)) {
-            val order = if (group == TodoGroup.OVERDUE) compareBy<Keyed> { it.todo.dueDate }.then(within) else within
-            byGroup[group].orEmpty().sortedWith(order).mapTo(out) { TodoRow(it.todo, group) }
+        fun orderIn(group: TodoGroup): Comparator<Keyed> = when (group) {
+            TodoGroup.OVERDUE -> compareBy<Keyed> { it.todo.dueDate }.then(within)
+            TodoGroup.IMPORTANT, TodoGroup.OTHER -> within
+            TodoGroup.DONE -> compareByDescending<Keyed> { it.doneAt ?: Long.MAX_VALUE }.then(manual)
         }
-        byGroup[TodoGroup.DONE].orEmpty()
-            .sortedWith(compareByDescending<Keyed> { it.doneAt ?: Long.MAX_VALUE }.then(manual))
-            .mapTo(out) { TodoRow(it.todo, TodoGroup.DONE) }
-        return out
+
+        val byGroup = keyed.groupBy(::groupOf)
+        return TodoGroup.entries.flatMap { group ->
+            byGroup[group].orEmpty().sortedWith(orderIn(group)).map { TodoRow(it.todo, group) }
+        }
     }
 
     /** 新規登録した TODO の order。今の最小値より1小さくして、属するグループの先頭に入れる（設計書13章） */

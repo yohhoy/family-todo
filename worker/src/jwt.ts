@@ -16,7 +16,10 @@ export function base64UrlEncode(data: Uint8Array | string): string {
 
 export function base64UrlDecode(s: string): Uint8Array<ArrayBuffer> {
   if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new Error("bad base64url");
-  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
+  return base64Decode(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+}
+
+function base64Decode(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -174,11 +177,7 @@ const OAUTH_ERRORS: ReadonlySet<string> = new Set([
 let tokenCache: { token: string; expiresAt: number; source: string } | null = null;
 
 function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
-  const b64 = pem.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "").replace(/\s+/g, "");
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+  return base64Decode(pem.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "").replace(/\s+/g, ""));
 }
 
 /** サービスアカウントの鍵 JSON から、Firestore と FCM 用のアクセストークンを得る */

@@ -12,7 +12,7 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   /** サービスアカウント family-todo-workers の鍵 JSON（シークレット） */
   GCP_SERVICE_ACCOUNT_JSON: string;
-  /** 家族を作成できる Google アカウントのメールアドレス。カンマ区切り（シークレット） */
+  /** 家族の作成と招待コードの発行ができる Google アカウントのメールアドレス。カンマ区切り（シークレット） */
   ALLOWED_EMAILS: string;
   /**
    * 手元の Firebase エミュレータにつなぐときだけ設定する（npm run dev:emulator）。

@@ -5,7 +5,7 @@
  * ログには IDトークン、招待コード、TODO やカテゴリの中身を出さない。エラーは describeForLog を通して記録する。
  */
 import { describeForLog } from "./errors";
-import { ArrayUnion, type Doc, Firestore, FirestoreError, SERVER_TIME, fieldFilter, type Write } from "./firestore";
+import { ArrayUnion, COMMIT_BATCH, type Doc, Firestore, FirestoreError, SERVER_TIME, fieldFilter, type Write } from "./firestore";
 import { HttpError, json, parseDocId, parseInstallationId, parseNickname, readJsonObject } from "./http";
 import type { VerifiedUser } from "./jwt";
 
@@ -22,8 +22,6 @@ export interface Deps {
 /** 家族を作ったときに入れるカテゴリ。この順に並べる（設計書6章） */
 export const PRESET_CATEGORY_NAMES = ["🛒買物", "🏠家事", "📌その他"];
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
-/** カテゴリの削除で1回に移す TODO の数。Workers の呼び出し回数の上限に当たりにくいよう、まとめて移す */
-const MOVE_BATCH = 400;
 /** 削除の印を付けてから物理削除するまで。端末が全件を取り直す25日より長くする（設計書11章） */
 export const PURGE_DELETED_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 /** 完了してから物理削除するまで。これも25日より長くする（設計書11章） */
@@ -285,7 +283,7 @@ async function deleteCategory(request: Request, deps: Deps): Promise<Response> {
       from: [{ collectionId: "todos" }],
       where: fieldFilter("categoryId", "EQUAL", categoryId),
       select: { fields: [{ fieldPath: "categoryId" }] },
-      limit: MOVE_BATCH,
+      limit: COMMIT_BATCH,
     });
     if (todos.length === 0) break;
     await fs.runTransaction(async (tx) => {
@@ -374,8 +372,6 @@ async function purgeTodosBefore(
   const writes = docs
     .filter(shouldPurge)
     .map((d) => ({ ...fs.delete(d.path), currentDocument: { updateTime: d.updateTime } }));
-  for (let i = 0; i < writes.length; i += 400) {
-    await fs.commit(writes.slice(i, i + 400));
-  }
+  await fs.commitInBatches(writes);
   return writes.length;
 }

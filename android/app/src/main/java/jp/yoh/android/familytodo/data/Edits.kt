@@ -103,7 +103,7 @@ fun LocalState.ordersAfterMove(id: String, prevId: String?, nextId: String?): Ma
     val mid = Ordering.orderBetween(prevId?.let { todos[it]?.order }, nextId?.let { todos[it]?.order })
     if (mid != null) return mapOf(id to mid)
     val manual = todos.values.filter { !it.deleted && it.id != id }
-        .sortedWith(compareBy({ it.order }, { it.createdAt }, { it.id }))
+        .sortedWith(Ordering.manualOrder)
         .toMutableList()
     val at = nextId?.let { n -> manual.indexOfFirst { it.id == n } }?.takeIf { it >= 0 } ?: manual.size
     manual.add(at, moved)
