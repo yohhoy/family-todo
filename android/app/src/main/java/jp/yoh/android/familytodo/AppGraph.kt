@@ -68,17 +68,17 @@ class FamilyTodoApp : Application() {
      * 端末からは adb reverse で 127.0.0.1 の各ポートを PC へ流す（Android 17 はローカルネットワークを遮断するため）。
      */
     private fun useFirebaseEmulators() {
-        if (FirebaseApp.getApps(this).isEmpty()) {
-            // google-services.json が無くても動くよう、ローカル専用（demo-）のプロジェクトとして初期化する
-            FirebaseApp.initializeApp(
-                this,
-                FirebaseOptions.Builder()
-                    .setProjectId(EMULATOR_PROJECT_ID)
-                    .setApplicationId("1:000000000000:android:0000000000000000")
-                    .setApiKey("emulator-api-key")
-                    .build(),
-            )
-        }
+        // google-services.json があると、ここより先に本番のプロジェクトとして初期化されている。
+        // そのままでは Worker と違うプロジェクトを読むので、ローカル専用（demo-）のプロジェクトで初期化し直す
+        FirebaseApp.getApps(this).forEach { it.delete() }
+        FirebaseApp.initializeApp(
+            this,
+            FirebaseOptions.Builder()
+                .setProjectId(EMULATOR_PROJECT_ID)
+                .setApplicationId("1:000000000000:android:0000000000000000")
+                .setApiKey("emulator-api-key")
+                .build(),
+        )
         FirebaseAuth.getInstance().useEmulator(EMULATOR_HOST, 9099)
         FirebaseFirestore.getInstance().useEmulator(EMULATOR_HOST, 8080)
     }

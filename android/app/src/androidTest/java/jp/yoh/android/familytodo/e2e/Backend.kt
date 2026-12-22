@@ -1,5 +1,6 @@
 package jp.yoh.android.familytodo.e2e
 
+import com.google.firebase.FirebaseApp
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -7,6 +8,7 @@ import java.time.Instant
 import jp.yoh.android.familytodo.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 
 /**
  * E2E テストから手元のエミュレータ（adb reverse した 127.0.0.1）と Worker を直接操作する。
@@ -23,8 +25,9 @@ object Backend {
 
     data class User(val uid: String, val idToken: String)
 
-    /** Firestore と Auth のエミュレータを空にする */
+    /** Firestore と Auth のエミュレータを空にする。アプリが別のプロジェクトを読んでいたら、待ち切れになる前にここで落とす */
     fun reset() {
+        assertEquals("アプリの接続先のプロジェクト", PROJECT, FirebaseApp.getInstance().options.projectId)
         request("DELETE", "$FIRESTORE/emulator/v1/$DOCS")
         request("DELETE", "$AUTH/emulator/v1/projects/$PROJECT/accounts")
     }
