@@ -26,7 +26,7 @@ class ManifestTest {
         // ライブラリが足す部品は除く
         val exported = components.filter { it.exported && it.name.startsWith("jp.yoh.") }
             .map { it.name.removePrefix("jp.yoh.android.familytodo") }
-        assertEquals(setOf(".MainActivity", ".widget.TodoWidgetReceiver"), exported.toSet())
+        assertEquals(setOf(".MainActivity", ".share.ShareActivity", ".widget.TodoWidgetReceiver"), exported.toSet())
     }
 
     @Test

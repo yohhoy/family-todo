@@ -141,6 +141,16 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
         compose.onNodeWithText(s(R.string.add)).performClick()
     }
 
+    /** 他のアプリの共有メニューで、このアプリを選んだことにする。公開した受け口を、OS に探させて開く */
+    fun share(subject: String?, text: String) {
+        context.startActivity(
+            Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(context.packageName)
+                .putExtra(Intent.EXTRA_SUBJECT, subject)
+                .putExtra(Intent.EXTRA_TEXT, text)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
     /** 行を長押しし、行の高さの rows 倍だけ縦に動かして離す（負の数なら上へ） */
     fun dragRow(title: String, rows: Float) {
         compose.onNode(row(title)).performTouchInput {

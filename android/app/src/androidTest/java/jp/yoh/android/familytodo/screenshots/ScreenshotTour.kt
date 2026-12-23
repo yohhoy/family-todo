@@ -99,6 +99,11 @@ class ScreenshotTour {
             shot("10_edit_sheet")
             closeSheet()
 
+            share(subject = "基本のカレーの作り方", text = "https://example.com/recipes/curry")
+            compose.waitUntil(15_000) { exists(hasText("基本のカレーの作り方")) }
+            shot("22_share_sheet")
+            repeat(3) { if (exists(hasText(s(R.string.title_hint)))) device.pressBack().also { compose.waitForIdle() } }
+
             openMenuItem(R.string.history)
             compose.waitUntil(15_000) { exists(hasText(BATTERY)) && exists(hasText(PAPER)) }
             shot("11_history")

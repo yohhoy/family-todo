@@ -20,6 +20,8 @@ data class NewTodo(
     val assigneeUid: String? = null,
     val dueDate: String? = null,
     val important: Boolean = false,
+    /** 共有から開いた追加シートでだけ入る（設計書6章） */
+    val note: String = "",
 )
 
 /** 編集シートで変えた項目。null の項目は変えない（割当者と期限日を外すときは [clearAssignee] などを使う） */
@@ -91,6 +93,7 @@ class TodoRepository(
                 id = ref.id,
                 categoryId = input.categoryId,
                 title = title,
+                note = input.note.trim().limit(Limits.NOTE),
                 assigneeUid = input.assigneeUid,
                 dueDate = input.dueDate,
                 important = input.important,

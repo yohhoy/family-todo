@@ -65,6 +65,11 @@
     <string name="save_failed">保存できませんでした</string>
     <string name="not_ready">家族の情報を読み込めていません</string>
 
+    <!-- 他のアプリからの共有 -->
+    <string name="share_added">追加しました</string>
+    <string name="share_needs_family">サインインして家族に参加してから、もう一度共有してください</string>
+    <string name="share_url_dropped">長すぎるURLはメモに入れていません</string>
+
     <!-- 履歴 -->
     <string name="history_done_at">%1$s に完了</string>
     <string name="history_empty">完了したTODOはまだありません</string>

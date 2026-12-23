@@ -58,6 +58,7 @@ import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.NewTodo
+import jp.yoh.android.familytodo.data.SharedText
 import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
@@ -110,6 +111,20 @@ private fun TitleField(
     )
 }
 
+/** メモ欄（編集シートと、共有から開いた追加シート） */
+@Composable
+private fun NoteField(note: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = note,
+        onValueChange = { onChange(it.limit(Limits.NOTE)) },
+        label = { Text(stringResource(R.string.note_hint)) },
+        minLines = 2,
+        maxLines = 6,
+        supportingText = { RemainingChars(note, Limits.NOTE) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
 /** タイトル欄の下に横に並べるチップ（はみ出したら横にスクロール） */
 @Composable
 private fun ChipRow(content: @Composable () -> Unit) {
@@ -122,27 +137,30 @@ private fun ChipRow(content: @Composable () -> Unit) {
 /**
  * 追加シート（設計書6章）。タイトル欄にカーソルとキーボードを出し、キーボードの完了か「追加」で登録して閉じる。
  * タイトル欄の下に、カテゴリ・割当者・期限日の3つのチップを並べる。
- * 初期値は、開いた場所の表示対象 [target] に合わせる。重要マークはシートでは選べない。
+ * 初期値は、開いた場所の表示対象 [target] に合わせる（共有から開いたときは null）。重要マークはシートでは選べない。
+ * 共有から開いたときは、共有された内容 [shared] を入れておき、メモ欄も出す。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTodoSheet(
     state: LocalState,
-    target: ViewTarget,
+    target: ViewTarget?,
     today: LocalDate,
     onAdd: (NewTodo) -> Unit,
     onDismiss: () -> Unit,
+    shared: SharedText? = null,
 ) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var categoryId by rememberSaveable { mutableStateOf(state.categoryIdForNew(target.initialCategoryId)) }
-    var assignee by rememberSaveable { mutableStateOf(target.initialAssigneeUid(state.uid)) }
+    var title by rememberSaveable { mutableStateOf(shared?.title.orEmpty()) }
+    var note by rememberSaveable { mutableStateOf(shared?.note.orEmpty()) }
+    var categoryId by rememberSaveable { mutableStateOf(state.categoryIdForNew(target?.initialCategoryId)) }
+    var assignee by rememberSaveable { mutableStateOf(target?.initialAssigneeUid(state.uid)) }
     var due by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
 
     fun submit() {
         val c = categoryId ?: return
         if (title.isBlank()) return
-        onAdd(NewTodo(title.trim(), c, assignee, due, target.initialImportant))
+        onAdd(NewTodo(title.trim(), c, assignee, due, target?.initialImportant ?: false, note))
         onDismiss() // 1件ごとに閉じる
     }
 
@@ -155,7 +173,12 @@ fun AddTodoSheet(
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 modifier = Modifier.focusRequester(focus),
             )
-            LaunchedEffect(Unit) { focus.requestFocus() }
+            // 共有された内容が入っていれば、確かめてすぐ追加できるよう、キーボードで隠さない
+            LaunchedEffect(Unit) { if (shared?.title.isNullOrEmpty()) focus.requestFocus() }
+            if (shared != null) {
+                NoteField(note, onChange = { note = it })
+                if (shared.droppedUrl) Text(stringResource(R.string.share_url_dropped), color = MaterialTheme.colorScheme.error)
+            }
             ChipRow {
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }
@@ -243,15 +266,7 @@ fun EditTodoSheet(
                 Box(Modifier.padding(top = 12.dp)) { DoneCheckbox(done, undo = null, onToggle = { done = !done }, iconSize = 30.dp) }
                 TitleField(title, onChange = { title = it }, modifier = Modifier.weight(1f), isError = title.isBlank())
             }
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it.limit(Limits.NOTE) },
-                label = { Text(stringResource(R.string.note_hint)) },
-                minLines = 2,
-                maxLines = 6,
-                supportingText = { RemainingChars(note, Limits.NOTE) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            NoteField(note, onChange = { note = it })
             ChipRow {
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }

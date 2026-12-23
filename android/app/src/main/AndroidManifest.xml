@@ -45,6 +45,23 @@
             android:windowSoftInputMode="adjustResize" />
 
         <!--
+          他のアプリの共有メニューから開く追加シート（設計書6章）。他のアプリに公開するので、追加だけができる画面にする（設計書15章）
+        -->
+        <activity
+            android:name=".share.ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FamilyTodo.Translucent"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!--
           表示対象の選択。見出しのタップと、ウィジェットを置くときに開く（公開しない）。
           置くときはホームアプリに代わって OS が開くので、公開しなくても開ける
         -->

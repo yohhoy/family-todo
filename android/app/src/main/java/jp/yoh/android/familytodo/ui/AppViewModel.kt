@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.ui
 import android.app.Activity
 import android.app.Application
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ import jp.yoh.android.familytodo.data.toTodo
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.SyncResult
 import jp.yoh.android.familytodo.widget.Widgets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -241,6 +244,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun add(input: NewTodo) = op { repo.addTodo(input) }
+
+    /** 共有からの追加（設計書6章）。シートを閉じると共有元のアプリに戻り、一覧では確かめられないので、結果をトーストで出す */
+    fun addShared(input: NewTodo) {
+        graph.appScope.launch {
+            val message = try {
+                repo.addTodo(input)
+                R.string.share_added
+            } catch (e: Exception) {
+                Log.w(TAG, "adding shared text failed: ${e.javaClass.simpleName}")
+                R.string.save_failed
+            }
+            withContext(Dispatchers.Main) { Toast.makeText(getApplication(), message, Toast.LENGTH_SHORT).show() }
+        }
+    }
+
     fun edit(id: String, edit: TodoEdit) = op { repo.editTodo(id, edit) }
     fun editFromHistory(todo: TodoItem, edit: TodoEdit) = op { repo.editTodo(todo.id, edit, fromHistory = todo) }
     fun toggleDone(id: String) = op { repo.toggleDone(id) }
