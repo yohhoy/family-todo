@@ -76,11 +76,23 @@ fun TodoItem.withChanges(changes: Map<String, Any?>, now: Long): TodoItem = copy
 )
 
 /**
- * 編集シートの変更 [changes] を端末内に当て、未送信として記録する。
- * 完了か重要を変えたら、一覧で付いた猶予期間が残っていても消し、すぐ並び順どおりの位置へ移す（設計書6章）
+ * 編集する TODO の今の内容。昨日以前の完了は端末内に無いので、履歴から開いたときは、履歴で読んだ内容 [fromHistory] を使う。
+ * 端末内にあればそちらを使う（未送信の変更を含むため）。自分が削除したばかりの TODO は null
  */
-fun LocalState.withEdit(id: String, changes: Map<String, Any?>, now: Long): LocalState {
-    val todo = todos[id] ?: return this
+fun LocalState.editTarget(id: String, fromHistory: TodoItem?): TodoItem? =
+    todos[id] ?: fromHistory?.takeIf { Field.DELETED !in pending[id].orEmpty() }
+
+/** TODO を端末内から除き、削除を未送信として記録する。履歴から削除した、端末内に無い TODO も記録する */
+fun LocalState.withDeleted(id: String): LocalState =
+    copy(todos = todos - id, grace = grace - id).withPending(id, listOf(Field.DELETED))
+
+/**
+ * 編集シートの変更 [changes] を端末内に当て、未送信として記録する。
+ * 完了か重要を変えたら、一覧で付いた猶予期間が残っていても消し、すぐ並び順どおりの位置へ移す（設計書6章）。
+ * [fromHistory] は [editTarget] と同じ
+ */
+fun LocalState.withEdit(id: String, changes: Map<String, Any?>, now: Long, fromHistory: TodoItem? = null): LocalState {
+    val todo = editTarget(id, fromHistory) ?: return this
     val moves = Field.DONE in changes || Field.IMPORTANT in changes
     return copy(grace = if (moves) grace - id else grace).withTodo(todo.withChanges(changes, now), changes.keys)
 }

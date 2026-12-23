@@ -1,6 +1,7 @@
 package jp.yoh.android.familytodo.ui
 
 import com.google.firebase.firestore.DocumentSnapshot
+import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.UndoWindow
 import kotlinx.coroutines.CompletableDeferred
@@ -107,6 +108,36 @@ class HistoryPagerTest {
         load = { listOf(a.copy(doneAt = 1L), b) to null }
         runBlocking { pager.refresh() }
         assertEquals(listOf("a", "b"), shown())
+    }
+
+    /** 編集シートの変更は、読み直さずにその行だけに反映する */
+    @Test
+    fun editingRewritesOnlyThatRow() {
+        val edited = pager.edit(b, TodoEdit(title = "B2"))
+        assertEquals("B2", edited.title)
+        assertEquals(listOf(a, edited), pager.items.toList())
+        assertEquals(edited, pager.edit(edited, TodoEdit()))
+        assertTrue(undone.isEmpty())
+    }
+
+    /** シートで未完了に戻すか削除した行は消え、書き終わる前に読み直しても出し直さない */
+    @Test
+    fun undoneOrDeletedInTheSheetDisappears() {
+        assertFalse(pager.edit(a, TodoEdit(done = false)).done)
+        assertEquals(listOf("b"), shown())
+        pager.remove(b)
+        runBlocking { pager.refresh() }
+        assertTrue(shown().isEmpty())
+        assertTrue("書き込みはシートの保存で行うので、ここでは行わない", undone.isEmpty())
+    }
+
+    /** シートを開いたままホームに戻って未完了に戻り、戻ってきて完了し直した */
+    @Test
+    fun doneAgainInTheSameSheetComesBackOnTop() {
+        val reopened = pager.edit(b, TodoEdit(done = false))
+        val again = pager.edit(reopened, TodoEdit(done = true))
+        assertEquals(1_000L, again.doneAt)
+        assertEquals(listOf("b", "a"), shown())
     }
 
     /** 読み直す前に始めた読み込みが後から届いても、混ぜない */

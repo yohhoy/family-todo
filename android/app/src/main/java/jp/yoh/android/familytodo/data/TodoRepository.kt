@@ -108,15 +108,16 @@ class TodoRepository(
         return ref.id
     }
 
-    suspend fun editTodo(id: String, edit: TodoEdit) {
+    /** 編集シートの変更を保存する。[fromHistory] は、履歴から開いたときに、履歴で読んだ内容（[editTarget]） */
+    suspend fun editTodo(id: String, edit: TodoEdit, fromHistory: TodoItem? = null) {
         if (edit.isEmpty()) return
         val (_, familyId, before) = session()
-        val old = before.todos[id] ?: return
+        val old = before.editTarget(id, fromHistory) ?: return
         val changes = edit.changesFrom(old)
         if (changes.isEmpty()) return
 
         val now = clock()
-        val state = store.update { s -> s.withEdit(id, changes, now) }
+        val state = store.update { s -> s.withEdit(id, changes, now, fromHistory) }
         writeTodo(familyId, id, changes + (changes[Field.DONE] as? Boolean)?.let(::doneFields).orEmpty())
         if (Field.CATEGORY_ID in changes) setLastCategory(changes[Field.CATEGORY_ID] as String)
         afterChange(state.settings.graceSeconds)
@@ -174,10 +175,7 @@ class TodoRepository(
     /** 削除は deleted と deletedAt を書き込む論理削除（設計書11章） */
     suspend fun deleteTodo(id: String) {
         val (_, familyId) = session()
-        val state = store.update { s ->
-            if (id !in s.todos) return@update s
-            s.copy(todos = s.todos - id, grace = s.grace - id).withPending(id, listOf(Field.DELETED))
-        }
+        val state = store.update { s -> s.withDeleted(id) }
         writeTodo(familyId, id, mapOf(Field.DELETED to true, Field.DELETED_AT to FieldValue.serverTimestamp()))
         afterChange(state.settings.graceSeconds)
     }

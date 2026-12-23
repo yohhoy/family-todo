@@ -242,6 +242,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun add(input: NewTodo) = op { repo.addTodo(input) }
     fun edit(id: String, edit: TodoEdit) = op { repo.editTodo(id, edit) }
+    fun editFromHistory(todo: TodoItem, edit: TodoEdit) = op { repo.editTodo(todo.id, edit, fromHistory = todo) }
     fun toggleDone(id: String) = op { repo.toggleDone(id) }
     fun toggleImportant(id: String) = op { repo.toggleImportant(id) }
     fun delete(id: String) = op { repo.deleteTodo(id) }

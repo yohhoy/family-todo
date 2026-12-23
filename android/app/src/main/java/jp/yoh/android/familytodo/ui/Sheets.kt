@@ -170,7 +170,7 @@ fun AddTodoSheet(
 }
 
 /** 画面の回転などで作り直されても、編集シートを開いたときの内容を保つ */
-private val TodoItemSaver = Saver<TodoItem, String>(
+internal val TodoItemSaver = Saver<TodoItem, String>(
     save = { Json.encodeToString(TodoItem.serializer(), it) },
     restore = { Json.decodeFromString(TodoItem.serializer(), it) },
 )

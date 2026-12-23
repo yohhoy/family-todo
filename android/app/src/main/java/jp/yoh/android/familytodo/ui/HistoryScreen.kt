@@ -2,6 +2,7 @@ package jp.yoh.android.familytodo.ui
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,8 +35,11 @@ import com.google.firebase.firestore.DocumentSnapshot
 import java.time.LocalDate
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.UndoWindow
+import jp.yoh.android.familytodo.data.changesFrom
+import jp.yoh.android.familytodo.data.withChanges
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -68,10 +74,10 @@ class HistoryPager(
     private class Undoing(val todo: TodoItem, val window: UndoWindow, val job: Job)
 
     /**
-     * 未完了に戻した TODO の、ID と元の完了日時。サーバーへ書き終わる前に読み直すと、まだ完了のまま届くので除く。
+     * 未完了に戻すか削除した TODO の、ID と元の完了日時。サーバーへ書き終わる前に読み直すと、まだ完了のまま届くので除く。
      * その後に完了し直したものは完了日時が変わるので、除かれない
      */
-    private val undone = mutableSetOf<Pair<String, Long?>>()
+    private val removed = mutableSetOf<Pair<String, Long?>>()
 
     fun isUndoing(id: String): Boolean = id in undoing
 
@@ -108,9 +114,29 @@ class HistoryPager(
     }
 
     private fun confirm(todo: TodoItem) {
-        undone += todo.id to todo.doneAt
-        items.removeAll { it.id == todo.id }
+        remove(todo)
         onUndone(todo)
+    }
+
+    /** 行を除き、読み直しても出し直さない */
+    fun remove(todo: TodoItem) {
+        removed += todo.id to todo.doneAt
+        items.removeAll { it.id == todo.id }
+    }
+
+    /** 編集シートの変更を行に反映し、変えたあとの内容を返す（設計書6章）。読み直しはせず、書き込みは呼び出し側で行う */
+    fun edit(todo: TodoItem, edit: TodoEdit): TodoItem {
+        val changes = edit.changesFrom(todo)
+        if (changes.isEmpty()) return todo
+        val edited = todo.withChanges(changes, now())
+        val at = items.indexOfFirst { it.id == todo.id }
+        when {
+            !edited.done -> remove(todo)
+            at >= 0 -> items[at] = edited
+            // シートを開いたままホームに戻ると、その時点で保存する。そのとき未完了に戻したものを、完了し直した
+            !todo.done -> items.add(0, edited)
+        }
+        return edited
     }
 
     fun loadMore() {
@@ -147,7 +173,7 @@ class HistoryPager(
     private suspend fun read(after: DocumentSnapshot?) {
         val (page, last) = load(after)
         if (after == null) items.clear()
-        items.addAll(page.filter { t -> (t.id to t.doneAt) !in undone && items.none { it.id == t.id } })
+        items.addAll(page.filter { t -> (t.id to t.doneAt) !in removed && items.none { it.id == t.id } })
         cursor = last
         hasMore = last != null
         failed = false
@@ -158,7 +184,13 @@ class HistoryPager(
 private const val FADE_OUT_MS = 200
 private const val CLOSE_UP_MS = 300
 
-/** 履歴（設計書3章）。完了済を新しい順に20件ずつ、完了日を付けて出す。チェックを外すと未完了に戻す（6章） */
+/** 編集シートで開いている TODO。開いていなければ空 */
+private val EditingSaver = Saver<TodoItem?, String>(
+    save = { t -> t?.let { with(TodoItemSaver) { save(it) } }.orEmpty() },
+    restore = { s -> s.takeIf { it.isNotEmpty() }?.let(TodoItemSaver::restore) },
+)
+
+/** 履歴（設計書3章）。完了済を新しい順に20件ずつ、完了日を付けて出す。チェックを外すと未完了に戻し、行のタップで編集シートを開く（6章） */
 @Composable
 fun HistoryScreen(
     pager: HistoryPager,
@@ -166,9 +198,12 @@ fun HistoryScreen(
     refreshing: Boolean,
     snackbar: SnackbarHostState,
     onRefresh: () -> Unit,
+    onEdit: (TodoItem, TodoEdit) -> Unit,
+    onDelete: (TodoItem) -> Unit,
     onBack: () -> Unit,
 ) {
     val today = LocalDate.now()
+    var editing by rememberSaveable(stateSaver = EditingSaver) { mutableStateOf(null) }
     // 回転で作り直されたときは、読み込んだ分をそのまま出す
     LaunchedEffect(pager) { if (pager.items.isEmpty()) pager.loadMore() }
 
@@ -194,7 +229,7 @@ fun HistoryScreen(
                     t.copy(done = !pager.isUndoing(t.id)), state, today,
                     subtitle = listOfNotNull(doneDay, state.categories[t.categoryId]?.name).joinToString(" · "),
                     onToggleDone = { pager.toggle(t, state.settings.graceSeconds) },
-                    modifier = animated,
+                    modifier = animated.clickable(enabled = !pager.isUndoing(t.id)) { editing = t },
                     undoDone = pager.undoWindow(t.id),
                 ) {
                     // 重要は表示だけで、ここでは変えられない。位置は一覧の星のボタンに合わせる
@@ -217,5 +252,21 @@ fun HistoryScreen(
                 }
             }
         }
+    }
+    editing?.let { t ->
+        EditTodoSheet(
+            state = state,
+            todo = t,
+            today = today,
+            onSave = { edit ->
+                onEdit(t, edit)
+                editing = pager.edit(t, edit)
+            },
+            onDelete = {
+                onDelete(t)
+                pager.remove(t)
+            },
+            onDismiss = { editing = null },
+        )
     }
 }

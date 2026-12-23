@@ -5,6 +5,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -255,6 +258,62 @@ class HistorySettingsOfflineE2ETest {
             Backend.await(what = "完了の取り消し") {
                 Backend.get("families/$familyId/todos/$id")?.takeIf { it["done"] == false && it["doneAt"] == null }
             }
+        }
+    }
+
+    /** 端末内に無い、前の日に完了した TODO も、履歴の行から編集シートを開いて、編集、取り消し、削除ができる（設計書6章） */
+    @Test
+    fun editingFromHistory() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = defaultCategoryId(familyId)
+            for ((id, title) in listOf("car" to "Wash car", "milk" to "Buy milk")) {
+                Backend.addTodoAs(appUser(), familyId, categoryId, id, title, done = true)
+                Backend.setDoneAt(familyId, id, Instant.now().minus(Duration.ofDays(1)))
+            }
+            fun saved(id: String) = Backend.get("families/$familyId/todos/$id")!!
+            fun openSheet(title: String) {
+                compose.onNode(row(title)).performClick()
+                compose.waitUntil(5_000) { exists(hasText(s(R.string.delete))) }
+            }
+            val doneAt = saved("car")["doneAt"]
+            openMenuItem(R.string.history)
+            compose.waitUntil(15_000) { exists(row("Wash car")) && exists(row("Buy milk")) }
+            assertTrue("端末内には無い", runBlocking { context.graph.store.current().todos.isEmpty() })
+
+            // 猶予期間の途中の行は開かない
+            buttonBeside(R.string.mark_undone, "Buy milk").performClick()
+            compose.onNode(row("Buy milk")).performClick()
+            compose.waitForIdle()
+            assertFalse("途中の行のシート", exists(hasText(s(R.string.delete))))
+            buttonBeside(R.string.mark_done, "Buy milk").performClick()
+
+            // 完了のまま直すと、行の題名が変わり、完了の時刻は変わらない
+            openSheet("Wash car")
+            compose.onNode(hasText(s(R.string.title_hint)) and hasSetTextAction()).performTextReplacement("Wax car")
+            compose.onNode(hasText(s(R.string.note_hint)) and hasSetTextAction()).performTextInput("by noon")
+            closeSheet()
+            compose.waitUntil(5_000) { exists(row("Wax car")) && !exists(row("Wash car")) }
+            val edited = Backend.await(what = "編集の保存") { saved("car").takeIf { it["title"] == "Wax car" && it["note"] == "by noon" } }
+            assertEquals(true, edited["done"])
+            assertEquals(doneAt, edited["doneAt"])
+
+            // 削除すると、履歴から消える
+            openSheet("Buy milk")
+            compose.onNodeWithText(s(R.string.delete)).performClick()
+            compose.waitUntil(5_000) { exists(hasText(s(R.string.delete_confirm))) }
+            compose.onAllNodesWithText(s(R.string.delete)).onLast().performClick()
+            compose.waitUntil(5_000) { !exists(row("Buy milk")) }
+            Backend.await(what = "削除の印") { saved("milk").takeIf { it["deleted"] == true } }
+
+            // チェックを外して閉じると、猶予期間を待たずに履歴から消え、一覧に戻る
+            openSheet("Wax car")
+            compose.onNode(sheetCheckbox(R.string.mark_undone)).performClick()
+            closeSheet()
+            compose.waitUntil(5_000) { !exists(row("Wax car")) }
+            Backend.await(what = "完了の取り消し") { saved("car").takeIf { it["done"] == false && it["doneAt"] == null } }
+            compose.onNodeWithContentDescription(s(R.string.back)).performClick()
+            compose.waitUntil(5_000) { exists(button(R.string.mark_done, "Wax car")) }
         }
     }
 

@@ -199,6 +199,30 @@ class EditsTest {
     }
 
     @Test
+    fun editingFromHistoryBringsInTodosNotOnThisDevice() {
+        val done = old.copy(done = true, doneAt = 100)
+        val s = LocalState(uid = "mama").withEdit("t1", mapOf(Field.NOTE to "2本"), now = 500, fromHistory = done)
+        assertEquals(done.copy(note = "2本", updatedAt = 500), s.todos["t1"])
+        assertEquals(setOf(Field.NOTE), s.pending["t1"])
+        // 端末内にあれば、未送信の変更を含むそちらを使う
+        val local = LocalState(uid = "mama").withTodo(done.copy(title = "豆乳"), listOf(Field.TITLE))
+        val both = local.withEdit("t1", mapOf(Field.NOTE to "2本"), now = 500, fromHistory = done)
+        assertEquals("豆乳", both.todos.getValue("t1").title)
+        assertEquals(setOf(Field.TITLE, Field.NOTE), both.pending["t1"])
+    }
+
+    @Test
+    fun deletingFromHistoryIsRecordedAndNotRevivedByAnEdit() {
+        val done = old.copy(done = true, doneAt = 100)
+        val s = LocalState(uid = "mama").withDeleted("t1") // 端末内に無くても、突き合わせのために記録する
+        assertEquals(setOf(Field.DELETED), s.pending["t1"])
+        assertNull(s.editTarget("t1", done))
+        assertSame(s, s.withEdit("t1", mapOf(Field.NOTE to "2本"), now = 500, fromHistory = done))
+        val local = LocalState(todos = mapOf("t1" to old)).withGrace(old, now = 1_000).withDeleted("t1")
+        assertTrue(local.todos.isEmpty() && local.grace.isEmpty())
+    }
+
+    @Test
     fun graceIsAddedOnlyWhenEnabled() {
         val s = LocalState(settings = DeviceSettings(graceSeconds = 5)).withGrace(old, now = 1_000)
         assertEquals(6_000L, s.grace.getValue("t1").until)
