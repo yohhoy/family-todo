@@ -5,6 +5,7 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,9 +33,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabPosition
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -43,14 +50,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import java.time.LocalDate
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.LocalState
@@ -120,6 +134,9 @@ fun TodoListScreen(
     }
     val target = state.shownTarget(selected)
     val mode = state.settings.sortMode
+    val pagerState = rememberTargetPager(targets, target, onSelect)
+    // 行を持ち上げているあいだは、別の指でもタブを切り替えさせない
+    var reordering by remember { mutableStateOf(false) }
 
     var adding by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -143,7 +160,17 @@ fun TodoListScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            PrimaryScrollableTabRow(selectedTabIndex = targets.indexOf(target), edgePadding = 8.dp, minTabWidth = 0.dp) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = targets.indexOf(target),
+                edgePadding = 8.dp,
+                minTabWidth = 0.dp,
+                indicator = {
+                    TabRowDefaults.PrimaryIndicator(
+                        Modifier.tabIndicatorLayout { measurable, constraints, tabs -> followPager(pagerState, targets.indexOf(target), measurable, constraints, tabs) },
+                        width = Dp.Unspecified,
+                    )
+                },
+            ) {
                 for (t in targets) {
                     Tab(
                         selected = t == target,
@@ -158,34 +185,44 @@ fun TodoListScreen(
                     }
                 }
             }
-            val rows = Ordering.rows(state, target, mode, today, now, collator)
-            TodoList(
-                rows = rows,
-                state = state,
-                today = today,
-                showCategory = target !is ViewTarget.OfCategory,
-                dragEnabled = mode == SortMode.MANUAL,
-                onToggleDone = vm::toggleDone,
-                onToggleImportant = vm::toggleImportant,
-                onOpen = { editingId = it },
-                onMoved = vm::move,
-                onDragRefused = { group ->
-                    scope.launch {
-                        snackbar.currentSnackbarData?.dismiss() // 続けて長押ししても、たまらないように
-                        if (group == TodoGroup.OVERDUE) {
-                            // 手動順にしても動かせないので、切り替えは勧めない
-                            snackbar.showSnackbar(overdueSortedByDate)
-                            return@launch
+            HorizontalPager(
+                state = pagerState,
+                // 家族がカテゴリを並べ替えても同じタブを出し続け、スクロール位置もタブごとに覚える。保存できるよう文字列にする
+                key = { page -> targets.getOrNull(page)?.let { Json.encodeToString(ViewTarget.serializer(), it) } ?: page },
+                userScrollEnabled = !reordering,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val pageTarget = targets.getOrNull(page) ?: return@HorizontalPager
+                val rows = Ordering.rows(state, pageTarget, mode, today, now, collator)
+                TodoList(
+                    rows = rows,
+                    state = state,
+                    today = today,
+                    showCategory = pageTarget !is ViewTarget.OfCategory,
+                    dragEnabled = mode == SortMode.MANUAL,
+                    onToggleDone = vm::toggleDone,
+                    onToggleImportant = vm::toggleImportant,
+                    onOpen = { if (!reordering) editingId = it }, // 持ち上げているあいだに別の指でなぞっても、開かない
+                    onMoved = vm::move,
+                    onReordering = { reordering = it },
+                    onDragRefused = { group ->
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss() // 続けて長押ししても、たまらないように
+                            if (group == TodoGroup.OVERDUE) {
+                                // 手動順にしても動かせないので、切り替えは勧めない
+                                snackbar.showSnackbar(overdueSortedByDate)
+                                return@launch
+                            }
+                            val result = snackbar.showSnackbar(
+                                reorderNeedsManual,
+                                actionLabel = switchToManual,
+                                duration = SnackbarDuration.Long,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) vm.setSortMode(SortMode.MANUAL)
                         }
-                        val result = snackbar.showSnackbar(
-                            reorderNeedsManual,
-                            actionLabel = switchToManual,
-                            duration = SnackbarDuration.Long,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) vm.setSortMode(SortMode.MANUAL)
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
     }
 
@@ -214,6 +251,76 @@ fun TodoListScreen(
 }
 
 /**
+ * 一覧の左右のスワイプの状態（設計書4章）。選んだタブ [target] と、出しているページを合わせる。
+ * スワイプで移ったときは [onSelect] を呼び、タブを押すなどして [target] が変わったときは、そのページまで動かす。
+ */
+@Composable
+private fun rememberTargetPager(targets: List<ViewTarget>, target: ViewTarget, onSelect: (ViewTarget) -> Unit): PagerState {
+    val pagerState = rememberPagerState(initialPage = targets.indexOf(target)) { targets.size }
+    val currentTargets by rememberUpdatedState(targets)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val sync = remember { PagerSync() }
+    LaunchedEffect(pagerState) {
+        launch {
+            pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) sync.swiping = true }
+        }
+        var wasScrolling = false
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.targetPage }.collect { (scrolling, page) ->
+            // 止まっているあいだにページの番号が変わるのは、カテゴリの並べ替えや削除なので、選んだことにしない
+            if (sync.swiping && (scrolling || wasScrolling)) {
+                currentTargets.getOrNull(page)?.let {
+                    sync.swipedTo = it
+                    currentOnSelect(it)
+                }
+            }
+            wasScrolling = scrolling
+        }
+    }
+    LaunchedEffect(target) {
+        if (target == sync.swipedTo) return@LaunchedEffect // スワイプで選ばれた。ページはもう動いている
+        sync.swipedTo = null
+        sync.swiping = false
+        val page = currentTargets.indexOf(target)
+        if (page != pagerState.targetPage || pagerState.isScrollInProgress) pagerState.animateScrollToPage(page)
+    }
+    return pagerState
+}
+
+/** タブの選択が、スワイプによるものかを見分けるための控え（描画には使わない） */
+private class PagerSync {
+    /** 最後の動きが指によるものか。離してからページが動き出すまでに一瞬止まるので、止まっても戻さない */
+    var swiping = false
+
+    /** 最後にスワイプで選んだ対象。ほかの方法で選び直したら null */
+    var swipedTo: ViewTarget? = null
+}
+
+/**
+ * タブの下線を、ページの動きに合わせて隣のタブとの間に置く。
+ * TabRow は、返した幅の下線が選んだタブ [selected] の中央に来るよう、あとから右へずらす。その分は先に引いておく
+ */
+private fun MeasureScope.followPager(
+    pagerState: PagerState,
+    selected: Int,
+    measurable: Measurable,
+    constraints: Constraints,
+    tabs: List<TabPosition>,
+): MeasureResult {
+    if (tabs.isEmpty()) return layout(0, 0) {}
+    val at = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, tabs.lastIndex.toFloat())
+    val from = tabs[at.toInt()]
+    val to = tabs[(at.toInt() + 1).coerceAtMost(tabs.lastIndex)]
+    val fraction = at - at.toInt()
+    val width = lerp(from.contentWidth, to.contentWidth, fraction)
+    val center = lerp(from.left + from.width / 2, to.left + to.width / 2, fraction)
+    val line = measurable.measure(Constraints(minWidth = width.roundToPx(), maxWidth = width.roundToPx(), maxHeight = constraints.maxHeight))
+    val shifted = tabs.getOrNull(selected)?.let { ((it.width.roundToPx() - line.width) / 2).coerceAtLeast(0) } ?: 0
+    return layout(line.width, line.height) {
+        line.place((center - width / 2).roundToPx() - shifted, 0)
+    }
+}
+
+/**
  * 一覧本体。手動順のときだけ長押しドラッグで並べ替えられ、「重要」と「その他」のそれぞれの中だけで動く。
  * 動かせない未完了の行（期限切れと、手動順でないときの全部）の長押しでは [onDragRefused] を呼ぶ（設計書4章）。
  */
@@ -228,6 +335,7 @@ private fun TodoList(
     onToggleImportant: (String) -> Unit,
     onOpen: (String) -> Unit,
     onMoved: (id: String, prevId: String?, nextId: String?) -> Unit,
+    onReordering: (Boolean) -> Unit,
     onDragRefused: (TodoGroup) -> Unit,
 ) {
     // ドラッグ中は手元の並びを動かし、離したときに order を保存する
@@ -248,6 +356,9 @@ private fun TodoList(
     val currentOnMoved by rememberUpdatedState(onMoved)
     // 持ち上げている行のグループ。ほかのグループの行は、動かせる先でないので薄くする
     var draggedGroup by remember { mutableStateOf<TodoGroup?>(null) }
+    // 持ち上げたまま一覧ごと消えたときも、止めたスワイプを戻す
+    val currentOnReordering by rememberUpdatedState(onReordering)
+    DisposableEffect(Unit) { onDispose { currentOnReordering(false) } }
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         val cur = dragging ?: return@rememberReorderableLazyListState
@@ -313,11 +424,13 @@ private fun TodoList(
                             enabled = canDrag,
                             onDragStarted = {
                                 val start = dragging ?: currentRows
+                                currentOnReordering(true)
                                 droppedOn = null
                                 dragging = start
                                 draggedGroup = start.firstOrNull { it.todo.id == row.todo.id }?.group
                             },
                             onDragStopped = {
+                                currentOnReordering(false)
                                 val list = dragging
                                 draggedGroup = null
                                 if (list != null) {

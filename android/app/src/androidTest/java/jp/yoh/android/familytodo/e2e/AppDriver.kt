@@ -242,7 +242,10 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
     // ----- 画面の要素 -----
 
     /** 一覧の行（行全体がクリックでき、タイトルとカテゴリ名を含む） */
-    fun row(title: String) = hasText(title) and hasClickAction() and not(hasSetTextAction())
+    fun row(title: String) = hasText(title) and hasClickAction() and not(hasSetTextAction()) and isPlaced()
+
+    /** 画面に置かれている。タブを切り替えると、通り過ぎたページの行が、置かれていないのに要素としては残ることがある */
+    private fun isPlaced() = SemanticsMatcher("画面に置かれている") { it.layoutInfo.isPlaced }
 
     /** 一覧の上部のタブ（行のカテゴリ名と区別する） */
     fun tab(name: String) = hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
@@ -260,7 +263,7 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
 
     /** 行の中のボタン（完了・重要） */
     fun button(@StringRes description: Int, title: String) =
-        hasContentDescription(s(description)) and hasAnyAncestor(hasText(title))
+        hasContentDescription(s(description)) and hasAnyAncestor(hasText(title)) and isPlaced()
 
     /** 編集シートの完了のチェック（後ろの一覧の行のチェックと区別する） */
     fun sheetCheckbox(@StringRes description: Int) =
