@@ -89,6 +89,7 @@ fun SetupScreen(vm: AppViewModel, state: LocalState, busy: Boolean, snackbar: Sn
                 label = { Text(stringResource(R.string.setup_code)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                colors = hintColors(code),
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(

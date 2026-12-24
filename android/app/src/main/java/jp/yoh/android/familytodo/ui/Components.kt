@@ -23,10 +23,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -373,6 +375,13 @@ internal fun BackScaffold(
     ) { padding -> content(Modifier.padding(padding)) }
 }
 
+/** 入力欄の色。未入力で欄の中に出ている項目名を、入力した文字と見分けられるように薄くする */
+@Composable
+internal fun hintColors(text: String): TextFieldColors {
+    val label = MaterialTheme.colorScheme.onSurfaceVariant
+    return OutlinedTextFieldDefaults.colors(unfocusedLabelColor = if (text.isEmpty()) label.copy(alpha = 0.6f) else label)
+}
+
 /** ニックネームの入力欄（家族の作成・参加と、詳細設定） */
 @Composable
 internal fun NicknameField(nickname: String, label: String, modifier: Modifier, onChange: (String) -> Unit) {
@@ -382,6 +391,7 @@ internal fun NicknameField(nickname: String, label: String, modifier: Modifier, 
         label = { Text(label) },
         singleLine = true,
         supportingText = { RemainingChars(nickname, Limits.NICKNAME) },
+        colors = hintColors(nickname),
         modifier = modifier,
     )
 }

@@ -4,6 +4,7 @@ Compose のアプリと Glance のウィジェット。
 
 - Gradle を直接使うときは `JAVA_HOME` と、`local.properties` が無ければ `ANDROID_HOME` が要る
 - 画面を変えたら `scripts/screenshots.sh` で撮り、目で確かめる。E2E とスクリーンショットの画面操作は `androidTest/.../e2e/AppDriver.kt` にまとめてある
+- 入力欄（`OutlinedTextField`）を足すときは、`colors = hintColors(<入力中の文字>)`（`ui/Components.kt`）を付ける。付けないと、未入力で欄の中に出る項目名が、入力した文字と同じような濃さに見える
 
 ## 作り方
 

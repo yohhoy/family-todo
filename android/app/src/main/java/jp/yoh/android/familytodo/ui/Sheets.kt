@@ -107,6 +107,7 @@ private fun TitleField(
         isError = isError,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
+        colors = hintColors(title),
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -121,6 +122,7 @@ private fun NoteField(note: String, onChange: (String) -> Unit) {
         minLines = 2,
         maxLines = 6,
         supportingText = { RemainingChars(note, Limits.NOTE) },
+        colors = hintColors(note),
         modifier = Modifier.fillMaxWidth(),
     )
 }

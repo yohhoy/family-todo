@@ -278,6 +278,7 @@ private fun NameDialog(title: String, initial: String, onDone: (String?) -> Unit
                 label = { Text(stringResource(R.string.category_name)) },
                 singleLine = true,
                 supportingText = { RemainingChars(name, Limits.CATEGORY_NAME) },
+                colors = hintColors(name),
                 modifier = Modifier.focusRequester(focus),
             )
         },
