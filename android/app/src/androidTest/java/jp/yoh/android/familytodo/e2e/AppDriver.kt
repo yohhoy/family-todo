@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
@@ -134,9 +136,30 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
         compose.waitUntil(5_000) { exists(row(title)) }
     }
 
+    /**
+     * 追加シートが開き、キーボードに押し上げられて止まるまで待つ。
+     * 動いている途中で押すと、押す間にチップやボタンが離れていき、押したことにならない
+     */
+    fun awaitAddSheet() {
+        val title = hasText(s(R.string.title_hint)) and hasSetTextAction()
+        compose.waitUntil(10_000) { exists(title) }
+        compose.waitUntil(10_000) { instrumentation.uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }
+        var top = Float.NaN
+        var since = 0L
+        compose.waitUntil(10_000) {
+            val now = SystemClock.uptimeMillis()
+            val y = compose.onNode(title).fetchSemanticsNode().boundsInRoot.top
+            if (y != top) {
+                top = y
+                since = now
+            }
+            now - since >= SHEET_STILL_MS
+        }
+    }
+
     /** 開いている追加シートに題名を入れて登録する */
     fun submitAddSheet(title: String) {
-        compose.waitUntil(5_000) { exists(hasText(s(R.string.title_hint)) and hasSetTextAction()) }
+        awaitAddSheet()
         compose.onNode(hasText(s(R.string.title_hint)) and hasSetTextAction()).performTextInput(title)
         compose.onNodeWithText(s(R.string.add)).performClick()
     }
@@ -301,5 +324,7 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
         /** ログイン画面のエミュレータ用ボタン（デバッグ版だけにあり、リソースにない） */
         const val EMULATOR_SIGN_IN = "エミュレータでサインイン"
         private const val DRAG_STEPS = 20
+        /** この間シートの位置が変わらなければ、止まったとみなす */
+        private const val SHEET_STILL_MS = 300L
     }
 }

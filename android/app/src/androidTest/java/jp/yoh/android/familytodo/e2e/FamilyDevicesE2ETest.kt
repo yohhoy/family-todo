@@ -88,7 +88,7 @@ class FamilyDevicesE2ETest {
             assertTrue("並べ替えられても、選んだタブは変わらない", exists(tab(defaultName) and isSelected()))
 
             compose.onNodeWithContentDescription(s(R.string.add)).performClick()
-            compose.waitUntil(5_000) { exists(hasText(s(R.string.assignee_none))) }
+            awaitAddSheet()
             compose.onNodeWithText(s(R.string.assignee_none)).performClick()
             compose.waitUntil(5_000) { exists(hasText("おとうさん")) && !exists(hasText("パパ")) }
             // 選択肢、キーボード、シートの順に閉じる
