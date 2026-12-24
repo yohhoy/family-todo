@@ -8,6 +8,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
@@ -33,7 +34,7 @@ class ShareE2ETest {
         Backend.reset()
     }
 
-    /** 共有された内容が入ったシートでカテゴリを選び直して登録する。閉じただけなら登録しない */
+    /** 共有された内容が入ったシートで、カテゴリを選び直し、重要マークを付けて登録する。閉じただけなら登録しない */
     @Test
     fun sharedTextIsAddedToTheChosenCategory() {
         with(app) {
@@ -60,6 +61,7 @@ class ShareE2ETest {
             compose.waitUntil(5_000) { exists(choice) }
             compose.onNode(choice).performClick()
             compose.waitUntil(5_000) { exists(hasText(other) and hasClickAction() and hasAnyAncestor(isDialog())) }
+            compose.onNode(hasText(s(R.string.important)) and hasClickAction() and hasAnyAncestor(isDialog())).performScrollTo().performClick()
             compose.onNode(hasText(s(R.string.add)) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
 
             val todo = Backend.await(what = "共有した TODO の保存") { Backend.list("families/$familyId/todos").values.singleOrNull() }
@@ -67,7 +69,7 @@ class ShareE2ETest {
             assertEquals("https://example.com/curry", todo["note"])
             assertEquals(otherId, todo["categoryId"])
             assertEquals(null, todo["assigneeUid"])
-            assertEquals(false, todo["important"])
+            assertEquals(true, todo["important"])
             awaitCompose { s(R.string.share_added) in toasts && !exists(title) }
         }
     }

@@ -137,8 +137,8 @@ private fun ChipRow(content: @Composable () -> Unit) {
 /**
  * 追加シート（設計書6章）。タイトル欄にカーソルとキーボードを出し、キーボードの完了か「追加」で登録して閉じる。
  * タイトル欄の下に、カテゴリ・割当者・期限日の3つのチップを並べる。
- * 初期値は、開いた場所の表示対象 [target] に合わせる（共有から開いたときは null）。重要マークはシートでは選べない。
- * 共有から開いたときは、共有された内容 [shared] を入れておき、メモ欄も出す。
+ * 初期値は、開いた場所の表示対象 [target] に合わせる（共有から開いたときは null）。
+ * 共有から開いたときは、共有された内容 [shared] を入れておき、メモ欄と重要マークも出す。ほかでは重要マークを選べない。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,12 +155,13 @@ fun AddTodoSheet(
     var categoryId by rememberSaveable { mutableStateOf(state.categoryIdForNew(target?.initialCategoryId)) }
     var assignee by rememberSaveable { mutableStateOf(target?.initialAssigneeUid(state.uid)) }
     var due by rememberSaveable { mutableStateOf<String?>(null) }
+    var important by rememberSaveable { mutableStateOf(target?.initialImportant ?: false) }
     val focus = remember { FocusRequester() }
 
     fun submit() {
         val c = categoryId ?: return
         if (title.isBlank()) return
-        onAdd(NewTodo(title.trim(), c, assignee, due, target?.initialImportant ?: false, note))
+        onAdd(NewTodo(title.trim(), c, assignee, due, important, note))
         onDismiss() // 1件ごとに閉じる
     }
 
@@ -183,6 +184,7 @@ fun AddTodoSheet(
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }
                 DueChip(due, today, state.settings.relativeDays) { due = it }
+                if (shared != null) ImportantChip(important, onToggle = { important = !important })
             }
             Spacer(Modifier.height(8.dp))
             Button(onClick = ::submit, enabled = title.isNotBlank() && categoryId != null, modifier = Modifier.fillMaxWidth()) {
@@ -271,14 +273,7 @@ fun EditTodoSheet(
                 CategoryChip(state, categoryId) { categoryId = it }
                 AssigneeChip(state, assignee) { assignee = it }
                 DueChip(due, today, state.settings.relativeDays) { due = it }
-                FilterChip(
-                    selected = important,
-                    onClick = { important = !important },
-                    label = { Text(stringResource(R.string.important)) },
-                    leadingIcon = {
-                        Icon(painterResource(if (important) R.drawable.ic_star else R.drawable.ic_star_border), contentDescription = null)
-                    },
-                )
+                ImportantChip(important, onToggle = { important = !important })
             }
             Spacer(Modifier.height(16.dp))
             TextButton(onClick = { confirmDelete = true }) {
@@ -322,6 +317,19 @@ fun CategoryChip(state: LocalState, selectedId: String?, onSelect: (String) -> U
             }
         }
     }
+}
+
+/** 重要マーク（編集シートと、共有から開いた追加シート） */
+@Composable
+private fun ImportantChip(important: Boolean, onToggle: () -> Unit) {
+    FilterChip(
+        selected = important,
+        onClick = onToggle,
+        label = { Text(stringResource(R.string.important)) },
+        leadingIcon = {
+            Icon(painterResource(if (important) R.drawable.ic_star else R.drawable.ic_star_border), contentDescription = null)
+        },
+    )
 }
 
 @Composable
