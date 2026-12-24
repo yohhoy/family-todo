@@ -100,6 +100,7 @@ class DisplayE2ETest {
 
             rotate()
             compose.waitUntil(10_000) { exists(title and hasText("Buy milk")) }
+            awaitAddSheet() // 回転後もキーボードに押し上げられて動く
             reach(s(R.string.add))
             compose.onNode(hasText(s(R.string.add)) and hasClickAction()).performClick()
             compose.waitUntil(5_000) { !exists(title) && exists(row("Buy milk")) }
