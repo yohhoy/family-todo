@@ -74,6 +74,20 @@ class ShareE2ETest {
         }
     }
 
+    /** URL だけを共有すると、タイトルは空でキーボードが出て、入れれば登録できる。URL はメモに入る */
+    @Test
+    fun aUrlAloneAsksForTheTitle() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            share(subject = null, text = "https://example.com/curry")
+            awaitCompose { exists(hasText(s(R.string.note_hint)) and hasSetTextAction() and hasText("https://example.com/curry")) }
+            submitAddSheet("Curry") // キーボードが出るまで待ってから、空のタイトル欄に入れる
+            val todo = Backend.await(what = "共有した TODO の保存") { Backend.list("families/$familyId/todos").values.singleOrNull() }
+            assertEquals("Curry", todo["title"])
+            assertEquals("https://example.com/curry", todo["note"])
+        }
+    }
+
     /** サインインする前に共有すると、シートを出さずに案内する */
     @Test
     fun sharingBeforeSigningInOpensTheApp() {

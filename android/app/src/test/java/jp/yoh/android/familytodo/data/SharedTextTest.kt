@@ -11,7 +11,6 @@ class SharedTextTest {
     @Test
     fun aSingleLineBecomesTheTitle() {
         assertEquals(SharedText("牛乳を買う"), parseSharedText(null, "  牛乳を買う\n"))
-        assertEquals(SharedText(url), parseSharedText("", url))
     }
 
     @Test
@@ -24,16 +23,36 @@ class SharedTextTest {
     @Test
     fun theFirstLineThatIsNotAUrlBecomesTheTitle() {
         assertEquals(SharedText("カレー", "$url\n4人分"), parseSharedText(null, "$url\n\nカレー\n4人分"))
-        assertEquals("すべて URL", SharedText(url, "$url&b=2"), parseSharedText(null, "$url\n$url&b=2"))
+    }
+
+    /** ページ名が URL と同じとき、Chrome は件名を渡さない。件名に入れるアプリもある */
+    @Test
+    fun onlyUrlsLeaveTheTitleEmpty() {
+        assertEquals(SharedText("", url), parseSharedText(null, url))
+        assertEquals("件名が空", SharedText("", url), parseSharedText(" ", url))
+        assertEquals("件名も同じ URL", SharedText("", url), parseSharedText(url, url))
+        assertEquals("件名は https:// と末尾の / がない", SharedText("", "https://example.com/"), parseSharedText("example.com", "https://example.com/"))
+        assertEquals("2つの URL", SharedText("", "$url\n$url&b=2"), parseSharedText(null, "$url\n$url&b=2"))
+        val longUrl = "https://example.com/" + "a".repeat(100)
+        assertEquals("長い URL", SharedText("", longUrl), parseSharedText(null, longUrl))
     }
 
     @Test
     fun aLongTitleIsCutAndKeptWholeInTheNote() {
         val long = "あ".repeat(Limits.TITLE + 1)
-        assertEquals(SharedText("あ".repeat(Limits.TITLE), "$long\n$url"), parseSharedText(long, url))
+        assertEquals(SharedText("あ".repeat(Limits.TITLE), "$long\n4人分\n$url"), parseSharedText(long, "4人分\n$url"))
+        assertEquals("件名がない", SharedText("あ".repeat(Limits.TITLE), "$long\n$url"), parseSharedText(null, "$long\n$url"))
+        assertEquals("件名だけ", SharedText("あ".repeat(Limits.TITLE), long), parseSharedText(long, null))
         assertEquals("ちょうど上限なら切らない", SharedText("あ".repeat(Limits.TITLE)), parseSharedText(null, "あ".repeat(Limits.TITLE)))
-        val longUrl = "https://example.com/" + "a".repeat(100)
-        assertEquals("長い URL は全文をメモに", longUrl, parseSharedText(null, longUrl).note)
+    }
+
+    /** ブラウザのページの共有。長いページ名でも、メモは URL だけにする */
+    @Test
+    fun aLongSubjectIsNotRepeatedInTheNoteWhenTheBodyIsOnlyAUrl() {
+        val long = "あ".repeat(Limits.TITLE + 1)
+        assertEquals(SharedText("あ".repeat(Limits.TITLE), url), parseSharedText(long, url))
+        val huge = "https://example.com/" + "a".repeat(Limits.NOTE)
+        assertEquals("URL が入りきらなければ全文を残す", SharedText("あ".repeat(Limits.TITLE), long, droppedUrl = true), parseSharedText(long, huge))
     }
 
     @Test
