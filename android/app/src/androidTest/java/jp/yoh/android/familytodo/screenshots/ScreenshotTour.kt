@@ -196,7 +196,7 @@ class ScreenshotTour {
 
     /**
      * パパが参加し、いろいろな状態の TODO を登録する。
-     * 期限切れ・今日・先の期限、重要、担当者あり、完了済を含める
+     * 期限切れ・今日・先の期限、重要、担当者あり、メモあり、完了済を含める
      */
     private fun seedFamily(familyId: String) {
         val mama = app.appUser()
@@ -213,21 +213,22 @@ class ScreenshotTour {
             Backend.addTodoAs(
                 papa, familyId, category, id, title,
                 important = t.important, dueDate = t.due?.toString(), assigneeUid = t.assignee, done = t.done, order = order,
+                note = t.note,
             )
         }
         add("t1", MILK, shop, 1.0) { due = today; assignee = mama.uid }
         add("t2", SHOES, "school", 2.0) { due = today.minusDays(1) }
-        add("t3", GYM, "school", 3.0) { important = true; assignee = mama.uid }
+        add("t3", GYM, "school", 3.0) { important = true; assignee = mama.uid; note = "赤白帽も" }
         add("t4", PAPER, shop, 4.0)
         add("t5", PRINT, "school", 5.0) { due = today.plusDays(3); assignee = papa.uid }
         add("t6", GARBAGE, categories.getValue(HOUSEWORK), 6.0) { due = today.plusDays(7) }
         add("t7", BATTERY, shop, 7.0) { done = true }
         add("t8", SHAMPOO, shop, 8.0) { due = today.minusDays(1) }
-        add("t9", EGGS, shop, 9.0) { important = true; assignee = papa.uid }
+        add("t9", EGGS, shop, 9.0) { important = true; assignee = papa.uid; note = "10個入り" }
         add("t10", TISSUE, shop, 10.0) { due = today.plusDays(3); assignee = papa.uid }
         add("t11", DETERGENT, shop, 11.0) { due = today.plusDays(7) }
-        // 完了済の行で、星、期限日、割当者の印も薄くなることを見るため
-        add("t12", BREAD, shop, 12.0) { important = true; due = today; assignee = mama.uid; done = true }
+        // 完了済の行で、星、期限日、割当者の印、メモの印も薄くなることを見るため
+        add("t12", BREAD, shop, 12.0) { important = true; due = today; assignee = mama.uid; done = true; note = "6枚切り" }
     }
 
     private class Todo(
@@ -235,6 +236,7 @@ class ScreenshotTour {
         var due: LocalDate? = null,
         var assignee: String? = null,
         var done: Boolean = false,
+        var note: String? = null,
     )
 
     private fun shot(name: String) {

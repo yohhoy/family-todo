@@ -270,8 +270,13 @@ internal fun TodoRowFrame(
                 textDecoration = if (todo.done) TextDecoration.LineThrough else null,
                 color = if (todo.done) gray else MaterialTheme.colorScheme.onSurface,
             )
-            if (!subtitle.isNullOrEmpty()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (todo.hasNote || !subtitle.isNullOrEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (todo.hasNote) NoteMark(Modifier.padding(end = 4.dp))
+                    if (!subtitle.isNullOrEmpty()) {
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
         todo.dueDate?.let { due ->
@@ -285,6 +290,20 @@ internal fun TodoRowFrame(
         assigneeMarkOf(state, todo.assigneeUid)?.let { AssigneeBadge(it, Modifier.padding(horizontal = 4.dp)) }
         star()
     }
+}
+
+/** メモの印の大きさ（sp）。横に並ぶカテゴリ名と同じくらいにし、大きな文字の設定にも合わせる */
+internal const val NOTE_MARK_SP = 14f
+
+/** メモの印（設計書7章） */
+@Composable
+private fun NoteMark(modifier: Modifier = Modifier) {
+    Icon(
+        painterResource(R.drawable.ic_note),
+        contentDescription = stringResource(R.string.has_note),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.size(with(LocalDensity.current) { NOTE_MARK_SP.sp.toDp() }),
+    )
 }
 
 @Composable

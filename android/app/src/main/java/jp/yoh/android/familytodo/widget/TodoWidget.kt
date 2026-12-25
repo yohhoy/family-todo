@@ -65,6 +65,7 @@ import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.Work
 import jp.yoh.android.familytodo.ui.AppColors
 import jp.yoh.android.familytodo.ui.AssigneeMark
+import jp.yoh.android.familytodo.ui.NOTE_MARK_SP
 import jp.yoh.android.familytodo.ui.UNDO_ALPHA
 import jp.yoh.android.familytodo.ui.UNDO_SIZE
 import jp.yoh.android.familytodo.ui.assigneeMarkOf
@@ -253,10 +254,12 @@ private const val BADGE_TEXT_SP = 14f
  * 割当者の印の大きさ。大きな文字の設定でも頭文字が欠けないよう、頭文字の大きさに合わせて広げる。
  * 端末は大きい文字ほど拡大を控えるので、印の大きさを sp で決めると、頭文字の広がりに追いつかない
  */
-private fun badgeSize(context: Context): Dp {
+private fun badgeSize(context: Context): Dp = (textSize(context, BADGE_TEXT_SP) * 1.5f).coerceAtLeast(26.dp)
+
+/** [sp] の大きさの文字が、端末の文字の大きさの設定で実際に何 dp になるか */
+private fun textSize(context: Context, sp: Float): Dp {
     val metrics = context.resources.displayMetrics
-    val text = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, BADGE_TEXT_SP, metrics) / metrics.density
-    return (text * 1.5f).dp.coerceAtLeast(26.dp)
+    return (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics) / metrics.density).dp
 }
 
 /**
@@ -310,7 +313,7 @@ private fun AssigneeBadge(context: Context, mark: AssigneeMark, done: Boolean) {
 @SuppressLint("RestrictedApi")
 private val doneTextColor = ColorProvider(R.color.widget_done_text)
 
-/** 1行: チェックボックス、タイトル、期限日、割当者の印、星。行（チェックと星以外）のタップで編集シート */
+/** 1行: チェックボックス、タイトル（下にメモの印）、期限日、割当者の印、星。行（チェックと星以外）のタップで編集シート */
 @Composable
 private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: LocalDate, now: Long) {
     val t = row.todo
@@ -332,16 +335,26 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
                 undo.done != null,
                 actionRunCallback<ToggleDoneAction>(idParam),
             )
-            Text(
-                t.title,
-                maxLines = 2,
-                style = TextStyle(
-                    color = if (t.done) doneTextColor else colors.onSurface,
-                    textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None,
-                    fontSize = 14.sp,
-                ),
-                modifier = GlanceModifier.defaultWeight(),
-            )
+            Column(GlanceModifier.defaultWeight()) {
+                Text(
+                    t.title,
+                    maxLines = 2,
+                    style = TextStyle(
+                        color = if (t.done) doneTextColor else colors.onSurface,
+                        textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None,
+                        fontSize = 14.sp,
+                    ),
+                )
+                if (t.hasNote) {
+                    Image(
+                        ImageProvider(R.drawable.ic_note),
+                        contentDescription = context.getString(R.string.has_note),
+                        alpha = doneAlpha(t.done),
+                        colorFilter = ColorFilter.tint(colors.onSurfaceVariant),
+                        modifier = GlanceModifier.size(textSize(context, NOTE_MARK_SP)),
+                    )
+                }
+            }
             t.dueDate?.let { due ->
                 val status = Ordering.dueStatus(due, today)
                 val color = when {

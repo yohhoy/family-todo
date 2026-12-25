@@ -91,6 +91,7 @@ object Backend {
         assigneeUid: String? = null,
         done: Boolean = false,
         order: Double = -100.0,
+        note: String? = null,
     ) {
         val todo = JSONObject()
             .put("categoryId", str(categoryId)).put("title", str(title))
@@ -98,6 +99,7 @@ object Backend {
             .put("important", bool(important))
             .put("order", JSONObject().put("doubleValue", order))
             .put("createdBy", str(user.uid))
+        note?.let { todo.put("note", str(it)) }
         dueDate?.let { todo.put("dueDate", str(it)) }
         assigneeUid?.let { todo.put("assigneeUid", str(it)) }
         val transforms = JSONArray().put(serverTime("createdAt")).put(serverTime("updatedAt"))

@@ -50,7 +50,10 @@ data class TodoItem(
     val createdBy: String = "",
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
-)
+) {
+    /** メモの印を出すか。空白と改行だけのメモは、無いものとして扱う（設計書7章） */
+    val hasNote: Boolean get() = note.isNotBlank()
+}
 
 /** families/{familyId}/categories/{categoryId} */
 @Serializable

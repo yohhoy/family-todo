@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -78,6 +79,20 @@ class TodoRowViewTest {
         val dx = (15 * compose.activity.resources.displayMetrics.density).toInt()
         fun filled(x: Int) = pixels[x, pixels.height / 2] != pixels[0, 0]
         return filled(pixels.width / 2 - dx) to filled(pixels.width / 2 + dx)
+    }
+
+    /** メモの印は、メモのある行にだけ出す。カテゴリ名の無い行と、完了済の行にも出す（設計書4章・7章） */
+    @Test
+    fun noteMarkShowsOnlyWithANote() {
+        fun marks(note: String, done: Boolean = false): Int {
+            show(TodoItem(id = "t", categoryId = "c", title = "牛乳", note = note, done = done), dark = false)
+            return compose.onAllNodesWithContentDescription(compose.activity.getString(R.string.has_note), useUnmergedTree = true)
+                .fetchSemanticsNodes().size
+        }
+        assertEquals("メモあり", 1, marks("低脂肪"))
+        assertEquals("完了済", 1, marks("低脂肪", done = true))
+        assertEquals("メモなし", 0, marks(""))
+        assertEquals("空白と改行だけ", 0, marks(" \n"))
     }
 
     /** 期限切れは赤で出す。今日が期限のものと、完了済は赤にしない（設計書7章） */

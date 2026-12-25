@@ -48,6 +48,7 @@
     <string name="important_off">重要にする</string>
     <string name="mark_done">完了にする</string>
     <string name="mark_undone">未完了に戻す</string>
+    <string name="has_note">メモあり</string>
 
     <!-- 追加・編集 -->
     <string name="title_hint">タイトル</string>

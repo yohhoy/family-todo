@@ -88,6 +88,18 @@ class TodoWidgetContentTest {
         }
     }
 
+    /** メモの印は、メモのある行にだけ出す（設計書7章） */
+    @Test
+    fun noteMarkShowsOnlyWithANote() {
+        fun withNotes(vararg notes: Pair<String, String>) =
+            state.copy(todos = state.todos + notes.map { (id, note) -> id to state.todos.getValue(id).copy(note = note) })
+        // a は未完了、d は完了済、b は空白だけ
+        check(withNotes("a" to "低脂肪", "d" to "2本", "b" to " ")) {
+            onAllNodes(hasContentDescription(s(R.string.has_note))).assertCountEquals(2)
+        }
+        check(state) { onAllNodes(hasContentDescription(s(R.string.has_note))).assertCountEquals(0) }
+    }
+
     @Test
     fun eachWidgetShowsItsOwnTarget() = check(state, appWidgetId = 7) {
         onNode(hasTextEqualTo("学校")).assertExists()
