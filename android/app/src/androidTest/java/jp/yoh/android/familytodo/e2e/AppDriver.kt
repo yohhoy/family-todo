@@ -264,12 +264,12 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
     /** 編集シートを戻るで閉じる（キーボードが出ていれば、1回目はキーボードが閉じる） */
     fun closeSheet() {
         repeat(3) {
-            if (!exists(hasText(s(R.string.delete)))) return
+            if (absent(hasText(s(R.string.delete)))) return
             device.pressBack()
             // キーボードだけが閉じたなら、シートは残る。閉じたかどうかを短く待って確かめる
-            runCatching { compose.waitUntil(1_000) { !exists(hasText(s(R.string.delete))) } }
+            runCatching { compose.waitUntil(1_000) { absent(hasText(s(R.string.delete))) } }
         }
-        compose.waitUntil(5_000) { !exists(hasText(s(R.string.delete))) }
+        compose.waitUntil(5_000) { absent(hasText(s(R.string.delete))) }
     }
 
     // ----- 画面の要素 -----
@@ -304,7 +304,20 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
 
     fun top(title: String): Float = compose.onNode(row(title)).boundsTop()
 
-    fun exists(matcher: SemanticsMatcher): Boolean = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    /** 画面に出ているか。画面の切り替え中など、Compose の画面が1つも無い間は false */
+    fun exists(matcher: SemanticsMatcher): Boolean =
+        compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+
+    /**
+     * 画面はあって、その中に出ていないか。消えたことは !exists() ではなく、これで確かめる。
+     * 切り替え中は何も出ていないので、!exists() だと、消えていなくても通ってしまう
+     */
+    fun absent(matcher: SemanticsMatcher): Boolean = try {
+        compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty()
+    } catch (e: IllegalStateException) {
+        if (e.message?.startsWith(NO_SCREEN) != true) throw e
+        false
+    }
 
     fun SemanticsNode.texts(): List<String> =
         config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text }
@@ -324,6 +337,8 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
         /** ログイン画面のエミュレータ用ボタン（デバッグ版だけにあり、リソースにない） */
         const val EMULATOR_SIGN_IN = "エミュレータでサインイン"
         private const val DRAG_STEPS = 20
+        /** Compose の画面が1つも無いときに、Compose のテストが投げる例外の文の始まり */
+        private const val NO_SCREEN = "No compose hierarchies found"
         /** この間シートの位置が変わらなければ、止まったとみなす */
         private const val SHEET_STILL_MS = 300L
     }

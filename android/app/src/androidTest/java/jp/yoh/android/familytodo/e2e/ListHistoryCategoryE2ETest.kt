@@ -18,7 +18,6 @@ import jp.yoh.android.familytodo.graph
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -102,7 +101,7 @@ class ListHistoryCategoryE2ETest {
             Backend.markCategoryDeleting(familyId, "school")
             tapRefresh()
             // 削除中のカテゴリはタブに出さない。開いていたら「自分の担当」に戻る
-            compose.waitUntil(30_000) { !exists(tab("School")) }
+            compose.waitUntil(30_000) { absent(tab("School")) }
             assertTrue(exists(tab(s(R.string.target_mine)) and isSelected()))
 
             openSettings()
@@ -114,14 +113,14 @@ class ListHistoryCategoryE2ETest {
                     it["categoryId"] == defaultId && Backend.get("families/$familyId/categories/school") == null
                 }
             }
-            compose.waitUntil(15_000) { !exists(hasText("School")) }
+            compose.waitUntil(15_000) { absent(hasText("School")) }
 
             // 残り1つは、削除ボタンを押しても移動先を選ぶダイアログに進まない
             // 前の削除の処理（取得を含む）が終わるまでボタンは押せないので、押せるまで待つ
             compose.waitUntil(30_000) { exists(hasContentDescription(s(R.string.delete)) and isEnabled()) }
             categoryDeleteButton(defaultName).performClick()
             compose.waitForIdle()
-            assertFalse(exists(hasText(s(R.string.category_delete_title, defaultName))))
+            assertTrue(absent(hasText(s(R.string.category_delete_title, defaultName))))
             assertTrue(exists(hasText(defaultName)))
             assertNotNull(Backend.get("families/$familyId/categories/$defaultId"))
         }

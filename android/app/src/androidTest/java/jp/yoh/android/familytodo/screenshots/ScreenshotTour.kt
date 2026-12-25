@@ -71,7 +71,7 @@ class ScreenshotTour {
             refresh(untilShown = MILK)
             shot("03_tab_mine")
             openTab(s(R.string.target_important))
-            compose.waitUntil(5_000) { exists(row(GYM)) && !exists(row(MILK)) }
+            compose.waitUntil(5_000) { exists(row(GYM)) && absent(row(MILK)) }
             shot("04_tab_important")
             openTab(SHOP)
             compose.waitUntil(5_000) { exists(row(PAPER)) }
@@ -121,7 +121,7 @@ class ScreenshotTour {
             compose.waitUntil(5_000) { exists(hasText(s(R.string.category_delete_title, SCHOOL))) }
             shot("14_category_delete")
             compose.onNodeWithText(s(R.string.cancel)).performClick()
-            compose.waitUntil(5_000) { !exists(hasText(s(R.string.category_delete_title, SCHOOL))) }
+            compose.waitUntil(5_000) { absent(hasText(s(R.string.category_delete_title, SCHOOL))) }
             compose.onNodeWithContentDescription(s(R.string.back)).performClick()
 
             compose.waitUntil(5_000) { exists(row(MILK)) }
@@ -155,7 +155,7 @@ class ScreenshotTour {
 
             // 置くときに出る選択と同じ画面を、見出しのタップで開く
             widgets.find(By.text(SHOP)).click()
-            compose.waitUntil(15_000) { runCatching { exists(hasText(s(R.string.widget_choose_target))) }.getOrDefault(false) }
+            compose.waitUntil(15_000) { exists(hasText(s(R.string.widget_choose_target))) }
             shotWidget("18_widget_choose_target")
             compose.onNodeWithText(s(R.string.cancel)).performClick()
 

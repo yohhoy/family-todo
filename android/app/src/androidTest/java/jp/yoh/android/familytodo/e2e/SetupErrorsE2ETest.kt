@@ -96,6 +96,6 @@ class SetupErrorsE2ETest {
     /** 下に短く出る文を待つ。次の操作のボタンに重ならないよう、消えるまで待つ */
     private fun AppDriver.awaitMessage(@StringRes message: Int) {
         compose.waitUntil(15_000) { exists(hasText(s(message))) }
-        compose.waitUntil(15_000) { !exists(hasText(s(message))) }
+        compose.waitUntil(15_000) { absent(hasText(s(message))) }
     }
 }

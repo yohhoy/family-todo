@@ -96,7 +96,7 @@ class WidgetTransparencyE2ETest {
             addTodo("Buy milk")
             val ids = listOf(widgets.place(ViewTarget.OfCategory(categoryId)), widgets.addHidden(ViewTarget.Mine))
             compose.activityRule.scenario.recreate() // 置き場からアプリの画面に戻す
-            compose.waitUntil(WidgetPlace.WAIT_MS) { runCatching { exists(tab(s(R.string.target_mine))) }.getOrDefault(false) }
+            compose.waitUntil(WidgetPlace.WAIT_MS) { exists(tab(s(R.string.target_mine))) }
             openTab(defaultCategoryName(familyId)) // 置き場に替えたときに、選んだタブは失われている
             compose.waitUntil(5_000) { exists(row("Buy milk")) }
             openSettings()

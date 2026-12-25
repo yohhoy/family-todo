@@ -164,7 +164,7 @@ class FamilyTodoE2ETest {
             compose.onNodeWithText(s(R.string.delete)).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.delete_confirm))) }
             compose.onAllNodesWithText(s(R.string.delete)).onLast().performClick()
-            compose.waitUntil(5_000) { !exists(row("Wash car")) }
+            compose.waitUntil(5_000) { absent(row("Wash car")) }
             Backend.await(what = "削除の印") { todoByTitle(familyId, "Wash car")?.takeIf { it["deleted"] == true } }
         }
     }
@@ -223,7 +223,7 @@ class FamilyTodoE2ETest {
             compose.waitUntil(5_000) { exists(hasText(s(R.string.category_delete_title, "School"))) }
             // 移動先の初期値は残りのカテゴリの先頭（既定のカテゴリ）
             compose.onNodeWithText(s(R.string.delete)).performClick()
-            compose.waitUntil(15_000) { !exists(hasText("School")) }
+            compose.waitUntil(15_000) { absent(hasText("School")) }
 
             Backend.await(what = "TODO の移動とカテゴリの削除") {
                 val todo = todoByTitle(familyId, "Notebook")

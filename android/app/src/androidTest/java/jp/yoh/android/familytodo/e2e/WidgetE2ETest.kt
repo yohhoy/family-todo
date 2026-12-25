@@ -436,11 +436,10 @@ class WidgetE2ETest {
 
     /**
      * ウィジェットから開いたシートやダイアログ（Compose）が出るまで待つ。
-     * Compose のテスト用の時計は UiAutomator で待つ間は進まないので、find では待てない。
-     * 置いた直後は Compose の画面が1つも無く、探すと例外になる
+     * Compose のテスト用の時計は UiAutomator で待つ間は進まないので、find では待てない
      */
     private fun awaitCompose(matcher: SemanticsMatcher) =
-        compose.waitUntil(WAIT_MS) { runCatching { app.exists(matcher) }.getOrDefault(false) }
+        compose.waitUntil(WAIT_MS) { app.exists(matcher) }
 
     private fun tap(selector: BySelector) = find(selector).click()
 

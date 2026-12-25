@@ -83,19 +83,19 @@ class FamilyDevicesE2ETest {
             Backend.updateCategoryAs(papa, familyId, "school", "Music", order = -1.0)
             Backend.changeNicknameAs(papa, familyId, "おとうさん")
             tapRefresh()
-            compose.waitUntil(30_000) { exists(tab("Music")) && !exists(tab("School")) }
+            compose.waitUntil(30_000) { exists(tab("Music")) && absent(tab("School")) }
             compose.waitUntil(5_000) { bounds(tab("Music")).left < bounds(tab(defaultName)).left }
             assertTrue("並べ替えられても、選んだタブは変わらない", exists(tab(defaultName) and isSelected()))
 
             compose.onNodeWithContentDescription(s(R.string.add)).performClick()
             awaitAddSheet()
             compose.onNodeWithText(s(R.string.assignee_none)).performClick()
-            compose.waitUntil(5_000) { exists(hasText("おとうさん")) && !exists(hasText("パパ")) }
+            compose.waitUntil(5_000) { exists(hasText("おとうさん")) && absent(hasText("パパ")) }
             // 選択肢、キーボード、シートの順に閉じる
             repeat(4) {
                 if (exists(hasText(s(R.string.title_hint)))) {
                     device.pressBack()
-                    runCatching { compose.waitUntil(1_000) { !exists(hasText(s(R.string.title_hint))) } }
+                    runCatching { compose.waitUntil(1_000) { absent(hasText(s(R.string.title_hint))) } }
                 }
             }
 
@@ -147,7 +147,7 @@ class FamilyDevicesE2ETest {
 
             // カテゴリのタブで動かしても、そこに出ていない TODO（Math）の順番は変わらず、「自分の担当」でも動かした先の2件の間に入る
             openTab(defaultCategoryName(familyId))
-            compose.waitUntil(5_000) { !exists(row("Math")) }
+            compose.waitUntil(5_000) { absent(row("Math")) }
             awaitOrder("Star", "Banana", "Cherry", "Apple")
             dragRow("Banana", rows = 1f)
             awaitOrder("Star", "Cherry", "Banana", "Apple")

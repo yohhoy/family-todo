@@ -32,7 +32,6 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -75,7 +74,7 @@ class HistorySettingsOfflineE2ETest {
             Backend.addTodoAs(papa, familyId, categoryId, "old", "Wash car", done = true)
             openMenuItem(R.string.history)
             compose.waitUntil(15_000) { exists(hasText("Wash car")) }
-            assertFalse("重要でない行の☆は読み上げない", exists(hasContentDescription(s(R.string.important))))
+            assertTrue("重要でない行の☆は読み上げない", absent(hasContentDescription(s(R.string.important))))
 
             val today = LocalDate.now()
             val due = today.plusDays(40)
@@ -88,7 +87,7 @@ class HistorySettingsOfflineE2ETest {
             Backend.markDeletedAs(papa, familyId, "gone")
             tapRefresh()
             compose.waitUntil(15_000) { exists(hasText(long)) }
-            assertFalse("削除したもの", exists(hasText("Old task")))
+            assertTrue("削除したもの", absent(hasText("Old task")))
             val doneDay = s(R.string.history_done_at, formatDue(today.toString(), today, relative = true))
             assertTrue("完了した日付", exists(hasText(doneDay, substring = true)))
             assertTrue("前からあるものも残る", exists(hasText("Wash car")))
@@ -171,7 +170,7 @@ class HistorySettingsOfflineE2ETest {
             val toasts = collectToasts()
             goOnline()
             Backend.await(timeoutMs = 30_000, what = "Bread の送信") { todoId(familyId, "Bread") }
-            compose.waitUntil(40_000) { !exists(row("Milk")) }
+            compose.waitUntil(40_000) { absent(row("Milk")) }
             assertTrue(exists(row("Bread")))
             assertEquals(true, Backend.get("families/$familyId/todos/$milkId")?.get("deleted"))
             compose.waitUntil(5_000) { s(R.string.save_failed) in toasts }
@@ -205,7 +204,7 @@ class HistorySettingsOfflineE2ETest {
             val toasts = collectToasts()
             goOnline()
             compose.waitUntil(60_000) { s(R.string.save_failed) in toasts }
-            compose.waitUntil(5_000) { !exists(hasText("Music")) && !exists(hasText("School")) }
+            compose.waitUntil(5_000) { absent(hasText("Music")) && absent(hasText("School")) }
             assertEquals(null, Backend.get("families/$familyId/categories/school"))
         }
     }
@@ -234,7 +233,7 @@ class HistorySettingsOfflineE2ETest {
                     st.copy(todos = st.todos + (id to st.todos.getValue(id).copy(doneAt = yesterday.toEpochMilli())))
                 }
             }
-            compose.waitUntil(5_000) { !exists(row("Wash car")) }
+            compose.waitUntil(5_000) { absent(row("Wash car")) }
             assertTrue("今日の完了は残る", exists(row("Buy milk")))
 
             runBlocking { context.graph.repo.setGraceSeconds(Limits.MAX_GRACE_SECONDS) }
@@ -247,7 +246,7 @@ class HistorySettingsOfflineE2ETest {
             buttonBeside(R.string.mark_done, "Wash car").performClick()
             compose.onNodeWithContentDescription(s(R.string.back)).performClick()
             compose.waitUntil(5_000) { exists(row("Buy milk")) }
-            assertTrue("付け直した TODO は一覧に戻らない", !exists(row("Wash car")))
+            assertTrue("付け直した TODO は一覧に戻らない", absent(row("Wash car")))
             assertEquals(before, Backend.get("families/$familyId/todos/$id"))
 
             // 外したまま画面を離れると、猶予期間を待たずに未完了に戻る
@@ -285,7 +284,7 @@ class HistorySettingsOfflineE2ETest {
             buttonBeside(R.string.mark_undone, "Buy milk").performClick()
             compose.onNode(row("Buy milk")).performClick()
             compose.waitForIdle()
-            assertFalse("途中の行のシート", exists(hasText(s(R.string.delete))))
+            assertTrue("途中の行のシート", absent(hasText(s(R.string.delete))))
             buttonBeside(R.string.mark_done, "Buy milk").performClick()
 
             // 完了のまま直すと、行の題名が変わり、完了の時刻は変わらない
@@ -293,7 +292,7 @@ class HistorySettingsOfflineE2ETest {
             compose.onNode(hasText(s(R.string.title_hint)) and hasSetTextAction()).performTextReplacement("Wax car")
             compose.onNode(hasText(s(R.string.note_hint)) and hasSetTextAction()).performTextInput("by noon")
             closeSheet()
-            compose.waitUntil(5_000) { exists(row("Wax car")) && !exists(row("Wash car")) }
+            compose.waitUntil(5_000) { exists(row("Wax car")) && absent(row("Wash car")) }
             val edited = Backend.await(what = "編集の保存") { saved("car").takeIf { it["title"] == "Wax car" && it["note"] == "by noon" } }
             assertEquals(true, edited["done"])
             assertEquals(doneAt, edited["doneAt"])
@@ -303,14 +302,14 @@ class HistorySettingsOfflineE2ETest {
             compose.onNodeWithText(s(R.string.delete)).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.delete_confirm))) }
             compose.onAllNodesWithText(s(R.string.delete)).onLast().performClick()
-            compose.waitUntil(5_000) { !exists(row("Buy milk")) }
+            compose.waitUntil(5_000) { absent(row("Buy milk")) }
             Backend.await(what = "削除の印") { saved("milk").takeIf { it["deleted"] == true } }
 
             // チェックを外して閉じると、猶予期間を待たずに履歴から消え、一覧に戻る
             openSheet("Wax car")
             compose.onNode(sheetCheckbox(R.string.mark_undone)).performClick()
             closeSheet()
-            compose.waitUntil(5_000) { !exists(row("Wax car")) }
+            compose.waitUntil(5_000) { absent(row("Wax car")) }
             Backend.await(what = "完了の取り消し") { saved("car").takeIf { it["done"] == false && it["doneAt"] == null } }
             compose.onNodeWithContentDescription(s(R.string.back)).performClick()
             compose.waitUntil(5_000) { exists(button(R.string.mark_done, "Wax car")) }
@@ -335,7 +334,7 @@ class HistorySettingsOfflineE2ETest {
                         exists(hasText("Done #${count - i}."))
                 }
             }
-            compose.waitUntil(15_000) { !exists(hasText(s(R.string.history_more))) }
+            compose.waitUntil(15_000) { absent(hasText(s(R.string.history_more))) }
         }
     }
 

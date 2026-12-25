@@ -112,7 +112,7 @@ class NoticeE2ETest {
             setSlider(s(R.string.notice_due_hour, 8), 20f)
             compose.waitUntil(5_000) { settings().dueNoticeHour == 20 }
             compose.onNodeWithText(s(R.string.notice_due)).performScrollTo().performClick()
-            compose.waitUntil(5_000) { !settings().dueNotice && !exists(hasText(s(R.string.notice_due_hour, 20))) }
+            compose.waitUntil(5_000) { !settings().dueNotice && absent(hasText(s(R.string.notice_due_hour, 20))) }
             compose.onNodeWithText(s(R.string.notice_assigned)).performScrollTo().performClick()
             compose.waitUntil(5_000) { !settings().assignedNotice }
         }

@@ -54,7 +54,7 @@ class FieldsCategoriesMembersE2ETest {
             // 日付の選択は、期限が無ければ今日から始まる
             val today = LocalDate.now()
             compose.onNodeWithText(s(R.string.ok)).performClick()
-            compose.waitUntil(5_000) { !exists(hasText(s(R.string.clear))) }
+            compose.waitUntil(5_000) { absent(hasText(s(R.string.clear))) }
             closeSheet()
             Backend.await(what = "割当者と期限日の保存") {
                 todo(familyId, "Milk")?.takeIf { it["assigneeUid"] == uid && it["dueDate"] == today.toString() }
@@ -93,7 +93,7 @@ class FieldsCategoriesMembersE2ETest {
             compose.waitUntil(5_000) { exists(hasSetTextAction()) }
             compose.onNode(hasSetTextAction()).performTextReplacement("Home")
             compose.onNodeWithText(s(R.string.ok)).performClick()
-            compose.waitUntil(5_000) { exists(hasText("Home")) && !exists(hasText(defaultName)) }
+            compose.waitUntil(5_000) { exists(hasText("Home")) && absent(hasText(defaultName)) }
             Backend.await(what = "カテゴリ名の保存") {
                 Backend.get("families/$familyId/categories/$defaultId")?.takeIf { it["name"] == "Home" }
             }

@@ -103,7 +103,7 @@ class DisplayE2ETest {
             awaitAddSheet() // 回転後もキーボードに押し上げられて動く
             reach(s(R.string.add))
             compose.onNode(hasText(s(R.string.add)) and hasClickAction()).performClick()
-            compose.waitUntil(5_000) { !exists(title) && exists(row("Buy milk")) }
+            compose.waitUntil(5_000) { absent(title) && exists(row("Buy milk")) }
         }
     }
 
@@ -126,7 +126,7 @@ class DisplayE2ETest {
             }
 
             // 開いたカテゴリの名前が変わる
-            compose.waitUntil(5_000) { !exists(hasSetTextAction()) }
+            compose.waitUntil(5_000) { absent(hasSetTextAction()) }
             buttonBeside(R.string.category_rename, "School").performScrollTo().performClick()
             compose.waitUntil(5_000) { exists(hasSetTextAction()) }
             compose.onNode(hasSetTextAction()).performTextReplacement("Class")
@@ -138,7 +138,7 @@ class DisplayE2ETest {
             }
 
             // 移し先の初期値は先頭（Class）。それ以外を選んでおく
-            compose.waitUntil(5_000) { !exists(hasSetTextAction()) }
+            compose.waitUntil(5_000) { absent(hasSetTextAction()) }
             categoryDeleteButton(defaultName).performScrollTo().performClick()
             val home = hasText("Home") and isSelectable()
             compose.waitUntil(5_000) { exists(home) }
@@ -228,14 +228,14 @@ class DisplayE2ETest {
         compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
         visit("並べ方", s(R.string.sort_title_asc))
         device.pressBack()
-        compose.waitUntil(5_000) { !exists(hasText(s(R.string.sort_title_asc))) }
+        compose.waitUntil(5_000) { absent(hasText(s(R.string.sort_title_asc))) }
 
         compose.onNodeWithContentDescription(s(R.string.add)).performClick()
         visit("追加シート", s(R.string.title_hint))
         compose.onNode(hasText(s(R.string.title_hint)) and hasSetTextAction()).performTextInput("Read book")
         reach(s(R.string.add))
         compose.onNode(hasText(s(R.string.add)) and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { exists(row("Read book")) && !exists(hasText(s(R.string.title_hint))) }
+        compose.waitUntil(5_000) { exists(row("Read book")) && absent(hasText(s(R.string.title_hint))) }
 
         compose.onNode(row("Buy milk")).performClick()
         visit("編集シート", s(R.string.note_hint))
@@ -243,7 +243,7 @@ class DisplayE2ETest {
         compose.onNodeWithText(s(R.string.delete)).performClick()
         visit("削除の確認", s(R.string.delete_confirm))
         compose.onNodeWithText(s(R.string.cancel)).performClick()
-        compose.waitUntil(5_000) { !exists(hasText(s(R.string.delete_confirm))) }
+        compose.waitUntil(5_000) { absent(hasText(s(R.string.delete_confirm))) }
         closeSheet()
 
         openMenuItem(R.string.history)

@@ -154,6 +154,8 @@ npm run backup -- import <familyId> <ファイル> [--overwrite] [--dry-run]
 - 画面操作のテストが続けて失敗したり、スクリーンショットが暗くなったりしたら、「システム UI は応答していません」が出ていないか見る（`adb shell dumpsys window | grep mCurrentFocus` に `Application Not Responding` と出る）。エミュレータの起動直後に重いと出て、閉じるまで残り、アプリからフォーカスを奪う
   - 対処: テストを止め、エミュレータだけを先に起動し、1〜2分待ってダイアログが無いことを確かめてから流す（スクリプトは動いているエミュレータを使い回す）
 
+E2E で画面の要素を待つときは、出たことを `AppDriver.exists()`、消えたことを `AppDriver.absent()` で確かめる。画面の切り替え中は Compose の画面が1つも無い瞬間があり、`!exists()` だと、消えていなくても通ってしまう。
+
 個別に動かすときのコマンドは次のとおり。ロックがかからないので、エミュレータを使うものは `scripts/test_lock.py --wait -- <コマンド>` で包む。
 
 | テスト | 実行 |
@@ -203,9 +205,7 @@ scripts/e2e.sh -Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android
 - ウィジェットは、テストの中の置き場（`WidgetPlace`）に出した本物を撮る。背景は単色で、ランチャーでの配置と見え方は手動で確かめる（`docs/test-plan.md`）
 - ふだんの E2E では、ScreenshotTour は skipped になる
 - 途中で失敗しても、それまでに撮れた画像は `android/app/build/outputs/connected_android_test_additional_output/` に残る（次に撮ると消える）
-- 最後まで撮れないことがある（2026-12-24 に2回続けて起きた。未対応）
-  - 共有から開いた追加シートを待つところで `No compose hierarchies found` になる。画面が切り替わる間は Compose の画面が1つも無く、`AppDriver.exists()` が false を返さずに例外を投げるため
-  - 設定画面のあたりで止まり、20分で打ち切られる。原因は分かっていない
+- 設定画面のあたりで止まり、20分で打ち切られることがある（2026-12-24 に起きた。原因は分かっていない。未対応）
 - README の画像（`docs/images/screenshots.png`）は、`17_widget_all_rows.png`（下の空きを切り、左右は中央に置く）と `10_edit_sheet.png`（編集シートの部分だけ）を、どちらも 1080×981 に切り出して横につなぎ、全体を幅 1200、128色に減らしたもの。高精細の画面でぼやけにくいよう、表示される幅より大きくしてある。画面を大きく変えたら差し替える
 
 ## ローカルでの動作確認（本番の Firebase を使わない）

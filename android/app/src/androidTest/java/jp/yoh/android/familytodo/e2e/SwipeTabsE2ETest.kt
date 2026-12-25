@@ -106,7 +106,7 @@ class SwipeTabsE2ETest {
             assertSelected("School")
             Backend.markCategoryDeleting(familyId, "school")
             tapRefresh()
-            compose.waitUntil(30_000) { !exists(tab("School")) }
+            compose.waitUntil(30_000) { absent(tab("School")) }
             assertSelected(s(R.string.target_mine))
             compose.waitForIdle()
             assertEquals("カテゴリの TODO は出ていない", emptyList<String>(), listOf("Notebook", "Pencil", "Milk").filter(::shown))
@@ -134,7 +134,7 @@ class SwipeTabsE2ETest {
             val top = top(middle)
 
             swipeList(NEXT)
-            assertTrue(!exists(tab(defaultName) and isSelected()))
+            assertTrue(absent(tab(defaultName) and isSelected()))
             swipeList(PREVIOUS)
             assertSelected(defaultName)
             assertEquals("戻ったときに同じ位置を出す", top, top(middle), 1f)
@@ -152,11 +152,11 @@ class SwipeTabsE2ETest {
             }
             assertSelected(defaultName)
             assertTrue(shown(middle))
-            assertTrue("編集シートは開かない", !exists(hasText(s(R.string.delete))))
+            assertTrue("編集シートは開かない", absent(hasText(s(R.string.delete))))
 
             // 離せば、またスワイプできる
             swipeList(NEXT)
-            assertTrue(!exists(tab(defaultName) and isSelected()))
+            assertTrue(absent(tab(defaultName) and isSelected()))
         }
     }
 

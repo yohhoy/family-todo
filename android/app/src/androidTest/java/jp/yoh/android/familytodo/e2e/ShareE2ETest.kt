@@ -50,7 +50,7 @@ class ShareE2ETest {
             awaitCompose { exists(title and hasText("Not added")) }
             // キーボードは出ていないので、1回の「戻る」で閉じる
             device.pressBack()
-            awaitCompose { !exists(title) }
+            awaitCompose { absent(title) }
 
             val toasts = collectToasts()
             share(subject = "Curry", text = "https://example.com/curry")
@@ -70,7 +70,7 @@ class ShareE2ETest {
             assertEquals(otherId, todo["categoryId"])
             assertEquals(null, todo["assigneeUid"])
             assertEquals(true, todo["important"])
-            awaitCompose { s(R.string.share_added) in toasts && !exists(title) }
+            awaitCompose { s(R.string.share_added) in toasts && absent(title) }
         }
     }
 
@@ -97,11 +97,10 @@ class ShareE2ETest {
             share(subject = null, text = "Buy milk")
             compose.waitUntil(15_000) { s(R.string.share_needs_family) in toasts }
             awaitCompose { exists(hasText(AppDriver.EMULATOR_SIGN_IN)) }
-            assertEquals(false, exists(hasText(s(R.string.title_hint))))
+            assertEquals(true, absent(hasText(s(R.string.title_hint))))
         }
     }
 
-    /** 画面が切り替わる途中は、Compose の画面が1つも無い瞬間があり、探すと例外になるので、出るまで待つ */
-    private fun awaitCompose(condition: () -> Boolean) =
-        compose.waitUntil(15_000) { runCatching(condition).getOrDefault(false) }
+    /** 画面が切り替わるまで待つ */
+    private fun awaitCompose(condition: () -> Boolean) = compose.waitUntil(15_000, condition)
 }
