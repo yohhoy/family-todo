@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ListView
 import android.widget.TextView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
@@ -40,6 +41,7 @@ import java.util.concurrent.atomic.AtomicReference
 import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
+import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
@@ -312,6 +314,51 @@ class WidgetE2ETest {
         }
     }
 
+    /**
+     * 件数の多いカテゴリに切り替えても更新され、残りの件数のタップでアプリが開く（設計書5章・15章）。
+     * 全行を送っていたときは、OS の転送の上限を超えて、切り替える前の表示のまま残った。
+     * 行に出すものをすべて付け、題名も最長にして、2つのウィジェットを同時に描き直す
+     */
+    @Test
+    fun switchesToACategoryWithManyTodos() {
+        with(app) {
+            val familyId = signInAndCreateFamily()
+            val categoryId = defaultCategoryId(familyId)
+            val count = Limits.WIDGET_ROWS + 10
+            for (i in 1..count) {
+                Backend.addTodoAs(
+                    appUser(), familyId, categoryId, "t$i", "$i ".padEnd(Limits.TITLE, 'あ'), important = true,
+                    dueDate = "2025-01-05", assigneeUid = uid(), order = i.toDouble(), note = "メモ",
+                )
+            }
+            addSchoolCategory(familyId)
+            Backend.await(what = "取得") { true.takeIf { runBlocking { context.graph.store.current() }.todos.size == count } }
+            runBlocking { context.graph.repo.setWidgetTransparency(Limits.MAX_WIDGET_TRANSPARENCY) }
+            val school = ViewTarget.OfCategory("school")
+            val ids = listOf(place(school), widgets.addHidden(school))
+            find(By.text("School"))
+
+            // 送るのに失敗すると、そのあとの更新も届かなくなるので、行き来して確かめる
+            for (target in listOf(ViewTarget.OfCategory(categoryId), school, ViewTarget.OfCategory(categoryId))) {
+                for (id in ids) runBlocking { context.graph.repo.setWidgetTarget(id, target) }
+                find(By.text(if (target == school) "School" else defaultCategoryName(familyId)))
+            }
+            // 行のほかに、残りの件数の行が付く
+            Backend.await(what = "一覧の行") { true.takeIf { listCount() == Limits.WIDGET_ROWS + 1 } }
+
+            val more = By.text(context.getString(R.string.widget_more, count - Limits.WIDGET_ROWS))
+            compose.activityRule.scenario.onActivity { listView()!!.setSelection(Limits.WIDGET_ROWS) }
+            tap(more)
+            Backend.await(what = "アプリを開く") {
+                var opened = false
+                compose.activityRule.scenario.onActivity {
+                    opened = ViewModelProvider(it)[AppViewModel::class.java].openedFromWidget == ids.first()
+                }
+                true.takeIf { opened }
+            }
+        }
+    }
+
     /** 最小の幅でも、期限日と割当者の付いた行の題名（5文字）が省略されずに読める（設計書5章） */
     @Test
     fun titleIsReadableAtTheSmallestWidth() {
@@ -471,6 +518,14 @@ class WidgetE2ETest {
         var found: TextView? = null
         compose.activityRule.scenario.onActivity { found = allViews(widget).filterIsInstance<TextView>().firstOrNull { it.text.toString() == text } }
         return found ?: throw AssertionError("ウィジェットに「$text」がない")
+    }
+
+    private fun listView(): ListView? = allViews(widget).filterIsInstance<ListView>().firstOrNull()
+
+    private fun listCount(): Int? {
+        var count: Int? = null
+        compose.activityRule.scenario.onActivity { count = listView()?.adapter?.count }
+        return count
     }
 
     private fun allViews(v: View): Sequence<View> = sequence {

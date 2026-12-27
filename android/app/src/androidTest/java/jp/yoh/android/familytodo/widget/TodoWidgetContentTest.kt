@@ -13,6 +13,7 @@ import java.time.ZoneId
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.DeviceSettings
+import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoItem
@@ -98,6 +99,21 @@ class TodoWidgetContentTest {
             onAllNodes(hasContentDescription(s(R.string.has_note))).assertCountEquals(2)
         }
         check(state) { onAllNodes(hasContentDescription(s(R.string.has_note))).assertCountEquals(0) }
+    }
+
+    /** 上限を超えた分は出さず、末尾に残りの件数を出す（設計書5章） */
+    @Test
+    fun rowsBeyondTheLimitAreCounted() {
+        fun withRows(n: Int) = state.copy(todos = (1..n).map { todo("t$it", "項目 $it", it.toDouble()) }.associateBy { it.id })
+        check(withRows(Limits.WIDGET_ROWS)) {
+            onAllNodes(hasText("項目")).assertCountEquals(Limits.WIDGET_ROWS)
+            onAllNodes(hasText("ほか")).assertCountEquals(0)
+        }
+        check(withRows(Limits.WIDGET_ROWS + 3)) {
+            onAllNodes(hasText("項目")).assertCountEquals(Limits.WIDGET_ROWS)
+            onNode(hasTextEqualTo("項目 ${Limits.WIDGET_ROWS}")).assertExists()
+            onNode(hasTextEqualTo(context.getString(R.string.widget_more, 3))).assertExists()
+        }
     }
 
     @Test

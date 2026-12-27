@@ -44,6 +44,7 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -56,6 +57,7 @@ import java.time.LocalDate
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.DueStatus
+import jp.yoh.android.familytodo.data.Limits
 import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoRow
@@ -189,9 +191,12 @@ internal fun WidgetContent(
             }
         } else {
             LazyColumn(GlanceModifier.fillMaxSize()) {
-                items(rows, itemId = { it.todo.id.hashCode().toLong() }) { row ->
+                items(rows.take(Limits.WIDGET_ROWS), itemId = { it.todo.id.hashCode().toLong() }) { row ->
                     TodoLine(context, state, row, today, now)
                 }
+                val rest = rows.size - Limits.WIDGET_ROWS
+                // 行の itemId は Int の範囲なので、重ならない
+                if (rest > 0) item(itemId = Long.MAX_VALUE) { MoreLine(context, appWidgetId, state, rest) }
             }
         }
     }
@@ -377,6 +382,25 @@ private fun TodoLine(context: Context, state: LocalState, row: TodoRow, today: L
                 t.done,
                 undo.important != null,
                 actionRunCallback<ToggleImportantAction>(idParam),
+            )
+        }
+    }
+}
+
+/** 出しきれない件数。タップすると、ウィジェットと同じ対象のタブをアプリで開く（設計書5章） */
+@Composable
+private fun MoreLine(context: Context, appWidgetId: Int, state: LocalState, rest: Int) {
+    Box(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Box(
+            GlanceModifier.fillMaxWidth().height(40.dp).plate(state).clickable(
+                actionStartActivity<MainActivity>(actionParametersOf(Widgets.KEY_APPWIDGET_ID to appWidgetId)),
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                context.getString(R.string.widget_more, rest),
+                maxLines = 1,
+                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp),
             )
         }
     }
