@@ -10,6 +10,9 @@ export PATH="$JAVA_HOME/bin:$PATH"  # Firebase エミュレータも Java を使
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ADB="$ANDROID_HOME/platform-tools/adb"
 AVD="${FAMILY_TODO_AVD:-familytodo_api37}"
+# エミュレータの描画。画面なしで起動すると、既定（auto）では CPU で描き、E2E が約1.5倍かかるので、Mac の GPU を使う。
+# 描画の違いが原因かを調べるときは、FAMILY_TODO_GPU=auto で CPU の描画に戻す
+GPU="${FAMILY_TODO_GPU:-host}"
 LOG_DIR="${TMPDIR:-/tmp}/family-todo-check"
 mkdir -p "$LOG_DIR"
 
@@ -75,7 +78,7 @@ ensure_emulator() {
   serial=$(running_emulator)
   if [ -n "$serial" ]; then export ANDROID_SERIAL="$serial"; return 0; fi
   echo "Android エミュレータ $AVD を起動します"
-  nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save \
+  nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu "$GPU" \
     >"$LOG_DIR/emulator.log" 2>&1 &
   export FAMILY_TODO_BOOTED_AVD=1
   for _ in $(seq 1 120); do

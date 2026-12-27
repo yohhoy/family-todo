@@ -141,8 +141,8 @@ npm run backup -- import <familyId> <ファイル> [--overwrite] [--dry-run]
 |---|---|---|
 | `scripts/check.sh`（quick） | Android の単体テストと lint、Worker の型検査と ESLint と単体テスト | 約10秒（ビルド済みのとき） |
 | `scripts/check.sh full` | quick に加えて、Worker の結合テストと Firestore ルールのテスト | 約1分 |
-| `scripts/check.sh e2e` | E2E | 約12分（85件。2026-12-27） |
-| `scripts/check.sh all` | full と e2e | 約13分 |
+| `scripts/check.sh e2e` | E2E | 約8分（85件。2026-12-28） |
+| `scripts/check.sh all` | full と e2e | 約9分 |
 
 `full`、`e2e`、`all`、`scripts/e2e.sh`、`scripts/screenshots.sh` は、エミュレータを取り合わないよう、この PC で同時に1つしか動かない（worktree が違っても同じ）。
 - 使用中なら、使っている処理を表示して終わる（終了コード 75）。最初の引数か段階のあとに `--wait` を付けると、空くまで待つ
@@ -150,6 +150,7 @@ npm run backup -- import <familyId> <ファイル> [--overwrite] [--dry-run]
 - 順番待ちの間と実行中、終わってから2分間は、自動スリープを防ぐ（macOS のみ。次のテストとの間で防止が途切れると、すぐスリープに入ることがあるため）。ふたを閉じたときのスリープは防げない
 - E2E は20分で終わらなければ失敗にする。`FAMILY_TODO_E2E_TIMEOUT=40m` のように変えられる
   - 全体を流すときは20分より短くしない。14分に縮めたら、正常に進んでいるのに終盤で打ち切られた（2026-12-24）
+  - 目安は、スクリプトが起動した画面なしのエミュレータ（GPU の描画）での時間。画面付きで動かしていたものを使い回すと、時間が変わることがある
   - テストを足したり減らしたりして時間が変わったら、上の目安と件数、測った日を書き換える。CLAUDE.md の「見込みの2倍」の判断に使うため
   - 打ち切られたら、流し直す前に、`android/app/build/outputs/androidTest-results/connected/debug/` の端末ごとの logcat を見る。`TestRunner: finished` の無いファイルが、打ち切られたときに動いていたテスト。その開始時刻が打ち切りの直前なら、止まったのではなく遅いだけ
 - 画面操作のテストが続けて失敗したり、スクリーンショットが暗くなったりしたら、「システム UI は応答していません」が出ていないか見る（`adb shell dumpsys window | grep mCurrentFocus` に `Application Not Responding` と出る）。エミュレータの起動直後に重いと出て、閉じるまで残り、アプリからフォーカスを奪う
@@ -180,6 +181,8 @@ E2E で画面の要素を待つときは、出たことを `AppDriver.exists()`�
 
 `scripts/e2e.sh`（または `scripts/check.sh e2e`）を実行する。次の順に進める。
 1. Android エミュレータが動いていなければ、`familytodo_api37` を画面なしで起動する（別の AVD は `FAMILY_TODO_AVD` で指定）
+   - 描画には Mac の GPU を使う（`-gpu host`）。画面なしの既定（`auto`）は CPU で描くので、約1.5倍の時間がかかり、ほかのビルドと重なるとさらに遅くなる
+   - 描画の乱れや起動の失敗で GPU を疑うときは、`FAMILY_TODO_GPU=auto` を付けて、CPU の描画と比べる。すでに動いているエミュレータには効かない
 2. Firebase エミュレータ（Firestore、Auth）と Worker（`npm run dev:emulator`）が動いていなければ起動する
 3. `adb reverse` をする
 4. `connectedDebugAndroidTest` をエミュレータ向けの設定で実行する
