@@ -12,7 +12,7 @@
 | `scripts/` | テスト、スクリーンショット、動作確認用のデータ、本番の設定の確認 |
 | `docs/` | 設計書、手順書、テスト計画、README の画像 |
 
-`android/app/src/main/res/drawable/` のアイコンは、`ic_launcher_foreground.xml` を除き Google の Material Icons（Apache License 2.0）による。
+`android/app/src/main/res/drawable/` のアイコンは、`ic_launcher_foreground.xml` と `ic_sort_title_*.xml`（自作）を除き Google の Material Icons（Apache License 2.0）による。`ic_sort_manual.xml` は、Material Icons の手の絵に矢印を足したもの。
 
 ## コミットしないもの
 
@@ -198,7 +198,7 @@ scripts/e2e.sh -Pandroid.testInstrumentationRunnerArguments.class=jp.yoh.android
 
 ## スクリーンショット
 
-`scripts/screenshots.sh [出力先]` で、主な画面を22枚撮る。出力先を省くと `~/Downloads/family-todo-screenshots-<日時>/`。所要時間は約1分。
+`scripts/screenshots.sh [出力先]` で、主な画面を24枚撮る。出力先を省くと `~/Downloads/family-todo-screenshots-<日時>/`。所要時間は約1分。
 
 - E2E と同じく、手元のエミュレータにデモ用の家族と TODO を入れてから撮る。中身は `ScreenshotTour`（`android/app/src/androidTest/.../screenshots/`）
 - 撮るのは、ログイン、家族の作成、一覧（自分の担当・重要・カテゴリ、完了直後と猶予期間の後、ダークモード）、並べ方、追加と編集のシート、共有から開いた追加シート、履歴、設定、カテゴリの削除、ウィジェット（最小の大きさ、広げて全件、表示対象の選択、ダークモード、背景をいちばん透かしたときのライトとダーク）

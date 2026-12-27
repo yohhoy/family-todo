@@ -41,13 +41,14 @@ fun LocalState.withReconciledCategory(id: String, fields: Set<String>, server: C
     return withCategories(if (server == null) categories - id else categories + (id to server)) to lost
 }
 
-/** カテゴリを入れ替える。表示中のカテゴリが消えたウィジェットは「自分の担当」に戻す（設計書5章） */
+/** カテゴリを入れ替える。表示中のカテゴリが消えたウィジェットは「自分の担当」に戻し、消えたカテゴリの並べ方も消す（設計書5章・7章） */
 fun LocalState.withCategories(categories: Map<String, Category>): LocalState = copy(
     categories = categories,
     settings = settings.copy(
         widgetTargets = settings.widgetTargets.mapValues { (_, target) ->
             if (target is ViewTarget.OfCategory && target.categoryId !in categories) ViewTarget.DEFAULT else target
         },
+        sortModes = settings.sortModes.filterKeys { it !is ViewTarget.OfCategory || it.categoryId in categories },
     ),
 )
 

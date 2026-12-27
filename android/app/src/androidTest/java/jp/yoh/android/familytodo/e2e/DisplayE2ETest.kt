@@ -225,7 +225,7 @@ class DisplayE2ETest {
             check(name)
         }
         visit("一覧", "Buy milk")
-        compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
+        compose.onNode(sortButton()).performClick()
         visit("並べ方", s(R.string.sort_title_asc))
         device.pressBack()
         compose.waitUntil(5_000) { absent(hasText(s(R.string.sort_title_asc))) }

@@ -42,6 +42,7 @@ import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.Limits
+import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
@@ -223,7 +224,7 @@ class WidgetE2ETest {
         }
     }
 
-    /** 家族の変更の通知を受けると、何も押さなくてもウィジェットに出る（設計書8章・11章） */
+    /** 家族の変更の通知を受けたときと、並べ方を変えたときは、何も押さなくてもウィジェットを描き直す（設計書5章・8章・11章） */
     @Test
     fun notificationUpdatesTheWidget() {
         with(app) {
@@ -233,9 +234,20 @@ class WidgetE2ETest {
             place(ViewTarget.OfCategory(categoryId))
             find(By.text(s(R.string.widget_empty)))
 
-            Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk")
+            Backend.addTodoAs(papa, familyId, categoryId, "milk", "Buy milk", order = 0.0)
+            Backend.addTodoAs(papa, familyId, categoryId, "apple", "Apple", order = 1.0)
             receiveNotification(sender = "papa-device")
             assertTrue("通知を受けても出ない", device.wait(Until.hasObject(By.text("Buy milk")), 40_000) == true)
+
+            // 並べ方を変えたときも、すぐ描き直す（設計書5章）。メニューと同じ処理を呼ぶ。対象ごとの並びは OrderingTest
+            fun awaitFirst(first: String, second: String) = Backend.await(what = "$first が $second より上") {
+                // 描き直しの途中は、行の位置を読めないことがある
+                runCatching { find(By.text(first)).visibleBounds.top < find(By.text(second)).visibleBounds.top }.getOrNull().takeIf { it == true }
+            }
+            awaitFirst("Buy milk", "Apple")
+            widgets.awaitDrawingFinished() // 残っていると、並べ方の変化を自分で見つけて描き直してしまう
+            runBlocking { context.graph.repo.setSortMode(ViewTarget.OfCategory(categoryId), SortMode.TITLE_ASC) }
+            awaitFirst("Apple", "Buy milk")
         }
     }
 

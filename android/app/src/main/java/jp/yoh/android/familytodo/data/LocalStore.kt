@@ -29,7 +29,7 @@ internal object LocalStateSerializer : Serializer<LocalState> {
     override val defaultValue = LocalState()
 
     override suspend fun readFrom(input: InputStream): LocalState = try {
-        json.decodeFromString(LocalState.serializer(), input.readBytes().decodeToString())
+        json.decodeFromString(LocalState.serializer(), input.readBytes().decodeToString()).withSortModePerTarget()
     } catch (e: SerializationException) {
         throw CorruptionException("local state is unreadable", e)
     }

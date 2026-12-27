@@ -33,7 +33,7 @@
     <string name="refresh">更新</string>
     <string name="offline_cannot_refresh">オフラインのため更新できません</string>
     <string name="refresh_failed">更新できませんでした</string>
-    <string name="sort">並べ方</string>
+    <string name="sort">並べ方: %1$s</string>
     <string name="sort_manual">手動順</string>
     <string name="sort_title_asc">タイトル昇順</string>
     <string name="sort_title_desc">タイトル降順</string>

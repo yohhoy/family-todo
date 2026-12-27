@@ -68,6 +68,12 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
 
     // ----- 画面の操作 -----
 
+    /** 並べ方のメニューを開くボタン。[mode] を渡すと、その並べ方を示しているものだけ */
+    fun sortButton(@StringRes mode: Int? = null): SemanticsMatcher =
+        (mode?.let(::listOf) ?: listOf(R.string.sort_manual, R.string.sort_title_asc, R.string.sort_title_desc))
+            .map { hasContentDescription(s(R.string.sort, s(it))) }
+            .reduce { a, b -> a or b }
+
     /**
      * エミュレータ用のアカウントでサインインし、家族を作って一覧画面まで進む。家族 ID を返す。
      * 割当者のない TODO も見えるよう、既定のカテゴリのタブを開いておく（起動時は「自分の担当」）。

@@ -84,10 +84,21 @@ class ScreenshotTour {
             compose.waitUntil(15_000) { top(PAPER) > top(DETERGENT) } // 未完了の最後の行より下
             shot("07_list_done_moved")
 
-            compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
+            compose.onNode(sortButton()).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.sort_title_asc))) }
             shot("08_sort_menu")
-            device.pressBack()
+            // ボタンのアイコンは、選んだ並べ方に合わせて変わる
+            for ((mode, name) in listOf(
+                R.string.sort_title_asc to "08b_sort_title_asc",
+                R.string.sort_title_desc to "08c_sort_title_desc",
+                R.string.sort_manual to null, // 後の画面のために戻す
+            )) {
+                if (absent(hasText(s(mode)))) compose.onNode(sortButton()).performClick()
+                compose.waitUntil(5_000) { exists(hasText(s(mode))) }
+                compose.onNodeWithText(s(mode)).performClick()
+                compose.waitUntil(5_000) { exists(sortButton(mode)) && absent(hasText(s(mode))) }
+                name?.let { shot(it) }
+            }
 
             compose.onNodeWithContentDescription(s(R.string.add)).performClick()
             compose.waitUntil(5_000) { exists(hasText(s(R.string.title_hint))) }

@@ -55,15 +55,14 @@ object Ordering {
     }
 
     /**
-     * 表示する行。未完了は「期限切れ → 重要 → その他」、各グループ内は [mode] の順。
-     * ただし期限切れは、[mode] によらず期限日の古い順（同じ日のものは [mode] の順）。
+     * 表示する行。未完了は「期限切れ → 重要 → その他」、各グループ内は [target] で選んだ並べ方の順。
+     * ただし期限切れは、並べ方によらず期限日の古い順（同じ日のものは並べ方の順）。
      * その下に今日完了したものを完了が新しい順に並べる。
      * 猶予期間中の TODO は、切り替える前の値で並べて元の位置に残す。
      */
     fun rows(
         state: LocalState,
         target: ViewTarget,
-        mode: SortMode,
         today: LocalDate,
         now: Long,
         titleComparator: Comparator<String>,
@@ -88,7 +87,7 @@ object Ordering {
             .toList()
 
         val manual = compareBy<Keyed, TodoItem>(manualOrder) { it.todo }
-        val within: Comparator<Keyed> = when (mode) {
+        val within: Comparator<Keyed> = when (state.settings.sortMode(target)) {
             SortMode.MANUAL -> manual
             SortMode.TITLE_ASC -> compareBy<Keyed, String>(titleComparator) { it.todo.title }.then(manual)
             SortMode.TITLE_DESC -> compareByDescending<Keyed, String>(titleComparator) { it.todo.title }.then(manual)

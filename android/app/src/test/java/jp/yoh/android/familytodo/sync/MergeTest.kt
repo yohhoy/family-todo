@@ -116,10 +116,14 @@ class MergeTest {
     }
 
     @Test
-    fun widgetsShowingARemovedCategoryFallBackToMine() {
+    fun removedCategoryIsDroppedFromWidgetsAndSortModes() {
         val withWidgets = before.copy(
             settings = DeviceSettings(
-                sortMode = SortMode.TITLE_ASC,
+                sortModes = mapOf(
+                    ViewTarget.Mine to SortMode.TITLE_ASC,
+                    ViewTarget.OfCategory("c1") to SortMode.TITLE_DESC,
+                    ViewTarget.OfCategory("c2") to SortMode.TITLE_DESC,
+                ),
                 widgetTargets = mapOf(
                     1 to ViewTarget.OfCategory("c1"),
                     2 to ViewTarget.OfCategory("c2"),
@@ -132,7 +136,10 @@ class MergeTest {
             mapOf(1 to ViewTarget.OfCategory("c1"), 2 to ViewTarget.Mine, 3 to ViewTarget.Important),
             s.settings.widgetTargets,
         )
-        assertEquals(SortMode.TITLE_ASC, s.settings.sortMode)
+        assertEquals(
+            mapOf(ViewTarget.Mine to SortMode.TITLE_ASC, ViewTarget.OfCategory("c1") to SortMode.TITLE_DESC),
+            s.settings.sortModes,
+        )
     }
 
     @Test
@@ -164,7 +171,7 @@ class MergeTest {
 
     @Test
     fun signingInAsAnotherUserDropsDataButKeepsSettings() {
-        val settings = DeviceSettings(sortMode = SortMode.TITLE_DESC, graceSeconds = 3)
+        val settings = DeviceSettings(sortModes = mapOf(ViewTarget.Mine to SortMode.TITLE_DESC), graceSeconds = 3)
         val mine = before.copy(settings = settings, pending = mapOf("a" to setOf("title")))
         assertSame(mine, mine.forUser("me"))
         val other = mine.forUser("someone")

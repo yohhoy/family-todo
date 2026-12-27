@@ -177,7 +177,7 @@ internal fun WidgetContent(
         return
     }
     val target = state.settings.widgetTarget(appWidgetId)
-    val rows = Ordering.rows(state, target, state.settings.sortMode, today, now, Ordering.titleComparator())
+    val rows = Ordering.rows(state, target, today, now, Ordering.titleComparator())
 
     Column(root) {
         Header(context, appWidgetId, state, target, status)

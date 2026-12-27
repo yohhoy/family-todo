@@ -148,4 +148,19 @@ class LocalStateTest {
         assertEquals(colors, uids.take(colors.size).map { assigneeMarkOf(family, it)?.color })
         assertEquals("足りなければ最初の色に戻る", colors.first(), assigneeMarkOf(family, uids.last())?.color)
     }
+
+    // ----- 並べ方（設計書7章） -----
+
+    @Test
+    fun sortModeIsKeptPerTarget() {
+        val c1 = ViewTarget.OfCategory("c1")
+        val s = LocalState(categories = mapOf("c1" to Category("c1", "買物"), "c2" to Category("c2", "家事")))
+            .withSortMode(c1, SortMode.TITLE_DESC)
+        assertEquals(SortMode.TITLE_DESC, s.settings.sortMode(c1))
+        for (other in listOf(ViewTarget.Mine, ViewTarget.Important, ViewTarget.OfCategory("c2"))) {
+            assertEquals(SortMode.MANUAL, s.settings.sortMode(other))
+        }
+        // 「手動順にする」の案内を出しているあいだに、そのカテゴリが消えたとき
+        assertEquals(s, s.withSortMode(ViewTarget.OfCategory("gone"), SortMode.MANUAL))
+    }
 }

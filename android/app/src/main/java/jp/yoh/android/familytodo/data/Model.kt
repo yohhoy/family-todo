@@ -1,5 +1,6 @@
 package jp.yoh.android.familytodo.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** 文字数の上限（設計書3章・13章・14章）。入力欄でもこの文字数で止める */
@@ -69,7 +70,7 @@ data class Category(
     val deleting: Boolean = false,
 )
 
-/** 並べ方（設計書4章）。端末ごとに保存する */
+/** 並べ方（設計書7章）。表示対象ごとに選び、端末に保存する */
 @Serializable
 enum class SortMode { MANUAL, TITLE_ASC, TITLE_DESC }
 
@@ -118,7 +119,11 @@ data class GraceMark(
 /** 端末ごとの設定 */
 @Serializable
 data class DeviceSettings(
-    val sortMode: SortMode = SortMode.MANUAL,
+    /** 並べ方が全タブ共通だった版の値。読むときに [sortModes] へ写すので、ほかでは使わない（[withSortModePerTarget]） */
+    @SerialName("sortMode")
+    val legacySortMode: SortMode = SortMode.MANUAL,
+    /** 表示対象ごとの並べ方。無い対象は手動順 */
+    val sortModes: Map<ViewTarget, SortMode> = emptyMap(),
     val graceSeconds: Int = Limits.DEFAULT_GRACE_SECONDS,
     /** 「自分の担当」「重要」から追加するときのカテゴリ（設計書6章） */
     val lastCategoryId: String? = null,
@@ -135,6 +140,9 @@ data class DeviceSettings(
     /** 通知の許可を求めたことがある。求めるのは1回だけ */
     val noticePermissionAsked: Boolean = false,
 ) {
+    /** [target] の並べ方。一覧のタブと、同じ対象のウィジェットで共通（設計書7章） */
+    fun sortMode(target: ViewTarget): SortMode = sortModes[target] ?: SortMode.MANUAL
+
     /** ウィジェットの表示対象 */
     fun widgetTarget(appWidgetId: Int): ViewTarget = widgetTargets[appWidgetId] ?: ViewTarget.DEFAULT
 
@@ -252,4 +260,28 @@ object Field {
     const val CREATED_BY = "createdBy"
     const val CREATED_AT = "createdAt"
     const val UPDATED_AT = "updatedAt"
+}
+
+/** [target] の並べ方を選んだ状態。案内を出しているあいだに消えたカテゴリの分は残さない（設計書7章） */
+fun LocalState.withSortMode(target: ViewTarget, mode: SortMode): LocalState =
+    if (target is ViewTarget.OfCategory && target.categoryId !in categories) {
+        this
+    } else {
+        copy(settings = settings.copy(sortModes = settings.sortModes + (target to mode)))
+    }
+
+/**
+ * 並べ方が全タブ共通だった版の値を、今あるすべての表示対象へ写す（設計書15章）。
+ * 元の値は手動順に戻し、あとから追加されたカテゴリに効かないようにする
+ */
+fun LocalState.withSortModePerTarget(): LocalState {
+    val legacy = settings.legacySortMode
+    if (legacy == SortMode.MANUAL) return this
+    val targets = listOf(ViewTarget.Mine, ViewTarget.Important) + categories.keys.map { ViewTarget.OfCategory(it) }
+    return copy(
+        settings = settings.copy(
+            legacySortMode = SortMode.MANUAL,
+            sortModes = targets.associateWith { legacy } + settings.sortModes,
+        ),
+    )
 }

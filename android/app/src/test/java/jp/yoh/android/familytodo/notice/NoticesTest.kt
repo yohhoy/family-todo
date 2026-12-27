@@ -2,10 +2,14 @@ package jp.yoh.android.familytodo.notice
 
 import java.time.LocalDateTime
 import java.time.ZoneId
+import jp.yoh.android.familytodo.data.Category
 import jp.yoh.android.familytodo.data.DeviceSettings
 import jp.yoh.android.familytodo.data.Field
 import jp.yoh.android.familytodo.data.LocalState
+import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.ViewTarget
+import jp.yoh.android.familytodo.data.withSortMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,6 +63,15 @@ class NoticesTest {
         assertEquals(listOf("important", "unassigned", "other"), d.todos.map { it.id })
         assertNull("割当者は元のまま", d.todos[1].assigneeUid)
         assertEquals(1, d.overdue)
+    }
+
+    @Test
+    fun digestUsesTheSortModeOfTheMineTab() {
+        val s = state(todo("a", order = 0.0), todo("b", order = 1.0))
+            .copy(categories = mapOf("c1" to Category("c1", "買物")))
+            .withSortMode(ViewTarget.OfCategory("c1"), SortMode.TITLE_DESC)
+        assertEquals(listOf("a", "b"), s.digest()!!.todos.map { it.id })
+        assertEquals(listOf("b", "a"), s.withSortMode(ViewTarget.Mine, SortMode.TITLE_DESC).digest()!!.todos.map { it.id })
     }
 
     @Test

@@ -22,7 +22,23 @@ class OrderingTest {
         LocalState(uid = "me", todos = todos.associateBy { it.id }, grace = grace)
 
     private fun ids(s: LocalState, mode: SortMode = SortMode.MANUAL, target: ViewTarget = ViewTarget.OfCategory("c1")) =
-        Ordering.rows(s, target, mode, today, now, collator, zone).map { it.todo.id }
+        Ordering.rows(s.sorted(target to mode), target, today, now, collator, zone).map { it.todo.id }
+
+    private fun LocalState.sorted(vararg modes: Pair<ViewTarget, SortMode>) = copy(settings = settings.copy(sortModes = mapOf(*modes)))
+
+    /** 一覧、ウィジェット、お知らせは、どれもこの並びを使う（設計書7章） */
+    @Test
+    fun eachTargetUsesItsOwnSortMode() {
+        val mods = arrayOf<(TodoItem) -> TodoItem>({ it.copy(important = true, assigneeUid = "me") })
+        val c1 = ViewTarget.OfCategory("c1")
+        // どの TODO も3つの対象のすべてに出る。「重要」は並べ方を選んでいないので手動順
+        val s = state(todo("b", 1.0, *mods), todo("c", 2.0, *mods), todo("a", 3.0, *mods))
+            .sorted(c1 to SortMode.TITLE_ASC, ViewTarget.Mine to SortMode.TITLE_DESC)
+        fun shown(target: ViewTarget) = Ordering.rows(s, target, today, now, collator, zone).map { it.todo.id }
+        assertEquals(listOf("a", "b", "c"), shown(c1))
+        assertEquals(listOf("c", "b", "a"), shown(ViewTarget.Mine))
+        assertEquals(listOf("b", "c", "a"), shown(ViewTarget.Important))
+    }
 
     @Test
     fun groupsOverdueThenImportantThenOthersThenDoneToday() {
@@ -95,7 +111,7 @@ class OrderingTest {
             grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = false, sortDoneAt = null)),
         )
         assertEquals(listOf("a", "x", "b"), ids(s))
-        val rows = Ordering.rows(s, ViewTarget.OfCategory("c1"), SortMode.MANUAL, today, now + 5000, collator, zone)
+        val rows = Ordering.rows(s, ViewTarget.OfCategory("c1"), today, now + 5000, collator, zone)
         assertEquals(listOf("a", "b", "x"), rows.map { it.todo.id })
     }
 
@@ -121,7 +137,7 @@ class OrderingTest {
             todo("imp", 3.0, { it.copy(important = true) }),
             grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = false, sortDoneAt = null)),
         )
-        val during = Ordering.rows(s, ViewTarget.OfCategory("c1"), SortMode.MANUAL, today, now, collator, zone)
+        val during = Ordering.rows(s, ViewTarget.OfCategory("c1"), today, now, collator, zone)
         assertEquals(listOf("imp", "a", "x", "b"), during.map { it.todo.id })
         assertEquals(TodoGroup.OTHER, during.first { it.todo.id == "x" }.group)
         assertEquals(listOf("x", "imp", "a", "b"), ids(s.copy(grace = emptyMap())))
@@ -171,7 +187,7 @@ class OrderingTest {
             grace = mapOf("x" to GraceMark(until = now + 5000, sortDone = false, sortImportant = true, sortDoneAt = null)),
         )
         assertEquals(listOf("a", "x", "b"), ids(s, target = ViewTarget.Important))
-        val after = Ordering.rows(s, ViewTarget.Important, SortMode.MANUAL, today, now + 5000, collator, zone)
+        val after = Ordering.rows(s, ViewTarget.Important, today, now + 5000, collator, zone)
         assertEquals(listOf("a", "b"), after.map { it.todo.id })
     }
 

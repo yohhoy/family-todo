@@ -6,7 +6,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,6 +13,7 @@ import jp.yoh.android.familytodo.BuildConfig
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.SortMode
+import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.graph
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -74,7 +74,13 @@ class ListHistoryCategoryE2ETest {
             selectSort(R.string.sort_title_desc)
             compose.waitUntil(5_000) { shownInOrder() == listOf("Cherry", "Banana", "Apple") }
             // 端末に保存し、ウィジェットもこの値で並べる。家族共通の順番は変えない
-            assertEquals(SortMode.TITLE_DESC, runBlocking { context.graph.store.current().settings.sortMode })
+            assertEquals(SortMode.TITLE_DESC, runBlocking { context.graph.store.current().settings.sortMode(ViewTarget.Mine) })
+            // 並べ方はタブごとに覚え、ボタンのアイコン（読み上げ）も表示中のタブに合わせて変わる
+            assertTrue(exists(sortButton(R.string.sort_title_desc)))
+            openTab(defaultCategoryName(familyId))
+            compose.waitUntil(5_000) { shownInOrder() == listOf("Banana", "Cherry") && exists(sortButton(R.string.sort_manual)) }
+            openTab(s(R.string.target_mine))
+            compose.waitUntil(5_000) { shownInOrder() == listOf("Cherry", "Banana", "Apple") && exists(sortButton(R.string.sort_title_desc)) }
             selectSort(R.string.sort_manual)
             compose.waitUntil(5_000) { shownInOrder() == listOf("Banana", "Apple", "Cherry") }
         }
@@ -130,7 +136,7 @@ class ListHistoryCategoryE2ETest {
         listOf("Apple", "Banana", "Cherry", "Durian").filter { app.exists(app.row(it)) }.sortedBy { app.top(it) }
 
     private fun selectSort(@StringRes item: Int) {
-        compose.onNodeWithContentDescription(app.s(R.string.sort)).performClick()
+        compose.onNode(app.sortButton()).performClick()
         compose.waitUntil(5_000) { app.exists(hasText(app.s(item))) }
         compose.onNodeWithText(app.s(item)).performClick()
         compose.waitUntil(5_000) { !app.exists(hasText(app.s(item))) }

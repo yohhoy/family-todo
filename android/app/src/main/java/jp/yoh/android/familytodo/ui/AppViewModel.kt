@@ -31,6 +31,7 @@ import jp.yoh.android.familytodo.data.Refs
 import jp.yoh.android.familytodo.data.SortMode
 import jp.yoh.android.familytodo.data.TodoEdit
 import jp.yoh.android.familytodo.data.TodoItem
+import jp.yoh.android.familytodo.data.ViewTarget
 import jp.yoh.android.familytodo.data.toTodo
 import jp.yoh.android.familytodo.graph
 import jp.yoh.android.familytodo.sync.SyncResult
@@ -265,7 +266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleImportant(id: String) = op { repo.toggleImportant(id) }
     fun delete(id: String) = op { repo.deleteTodo(id) }
     fun move(id: String, prevId: String?, nextId: String?) = op { repo.moveTodo(id, prevId, nextId) }
-    fun setSortMode(mode: SortMode) = op { repo.setSortMode(mode) }
+    fun setSortMode(target: ViewTarget, mode: SortMode) = op { repo.setSortMode(target, mode) }
 
     // ----- 設定 -----
 

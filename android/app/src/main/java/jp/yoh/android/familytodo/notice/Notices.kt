@@ -25,7 +25,7 @@ fun LocalState.dueDigest(now: Long, zone: ZoneId, titleComparator: Comparator<St
     // 並び順は一覧の処理に任せる。「自分の担当」として並べるため、割当者をそろえて渡す
     val rows = Ordering.rows(
         copy(todos = mine.mapValues { (_, t) -> t.copy(assigneeUid = uid) }, grace = emptyMap()),
-        ViewTarget.Mine, settings.sortMode, today, now, titleComparator, zone,
+        ViewTarget.Mine, today, now, titleComparator, zone,
     )
     val due = rows.filter { it.todo.dueDate == today.toString() }.map { mine.getValue(it.todo.id) }
     if (due.isEmpty()) return null

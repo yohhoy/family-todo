@@ -1,5 +1,7 @@
 package jp.yoh.android.familytodo.ui
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
@@ -133,7 +135,6 @@ fun TodoListScreen(
         }
     }
     val target = state.shownTarget(selected)
-    val mode = state.settings.sortMode
     val pagerState = rememberTargetPager(targets, target, onSelect)
     // 行を持ち上げているあいだは、別の指でもタブを切り替えさせない
     var reordering by remember { mutableStateOf(false) }
@@ -146,7 +147,7 @@ fun TodoListScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    SortMenu(mode) { vm.setSortMode(it) }
+                    SortMenu(state.settings.sortMode(target)) { vm.setSortMode(target, it) }
                     RefreshButton(refreshing) { vm.refresh() }
                     OverflowMenu(onOpenHistory, onOpenSettings)
                 },
@@ -193,13 +194,13 @@ fun TodoListScreen(
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val pageTarget = targets.getOrNull(page) ?: return@HorizontalPager
-                val rows = Ordering.rows(state, pageTarget, mode, today, now, collator)
+                val rows = Ordering.rows(state, pageTarget, today, now, collator)
                 TodoList(
                     rows = rows,
                     state = state,
                     today = today,
                     showCategory = pageTarget !is ViewTarget.OfCategory,
-                    dragEnabled = mode == SortMode.MANUAL,
+                    dragEnabled = state.settings.sortMode(pageTarget) == SortMode.MANUAL,
                     onToggleDone = vm::toggleDone,
                     onToggleImportant = vm::toggleImportant,
                     onOpen = { if (!reordering) editingId = it }, // 持ち上げているあいだに別の指でなぞっても、開かない
@@ -218,7 +219,8 @@ fun TodoListScreen(
                                 actionLabel = switchToManual,
                                 duration = SnackbarDuration.Long,
                             )
-                            if (result == SnackbarResult.ActionPerformed) vm.setSortMode(SortMode.MANUAL)
+                            // 案内が出ているあいだに別のタブへ移っても、長押ししたタブを切り替える
+                            if (result == SnackbarResult.ActionPerformed) vm.setSortMode(pageTarget, SortMode.MANUAL)
                         }
                     },
                 )
@@ -471,21 +473,33 @@ private val DRAG_PLACEMENT = spring(stiffness = Spring.StiffnessMediumLow, visib
 /** 離したあと、保存した順番が届くのを待つ上限 */
 private const val DROP_TIMEOUT_MS = 1_000L
 
+private val SortMode.label: Int
+    @StringRes get() = when (this) {
+        SortMode.MANUAL -> R.string.sort_manual
+        SortMode.TITLE_ASC -> R.string.sort_title_asc
+        SortMode.TITLE_DESC -> R.string.sort_title_desc
+    }
+
+private val SortMode.icon: Int
+    @DrawableRes get() = when (this) {
+        SortMode.MANUAL -> R.drawable.ic_sort_manual
+        SortMode.TITLE_ASC -> R.drawable.ic_sort_title_asc
+        SortMode.TITLE_DESC -> R.drawable.ic_sort_title_desc
+    }
+
+/** 並べ方のメニュー。ボタンのアイコンで、表示中のタブの並べ方 [mode] を示す（設計書4章） */
 @Composable
 private fun SortMenu(mode: SortMode, onSelect: (SortMode) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(painterResource(R.drawable.ic_sort), contentDescription = stringResource(R.string.sort))
+            Icon(painterResource(mode.icon), contentDescription = stringResource(R.string.sort, stringResource(mode.label)))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for ((m, label) in listOf(
-                SortMode.MANUAL to R.string.sort_manual,
-                SortMode.TITLE_ASC to R.string.sort_title_asc,
-                SortMode.TITLE_DESC to R.string.sort_title_desc,
-            )) {
+            for (m in SortMode.entries) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
+                    text = { Text(stringResource(m.label)) },
+                    leadingIcon = { Icon(painterResource(m.icon), contentDescription = null) },
                     trailingIcon = { if (m == mode) Icon(painterResource(R.drawable.ic_check), contentDescription = null) },
                     onClick = {
                         onSelect(m)

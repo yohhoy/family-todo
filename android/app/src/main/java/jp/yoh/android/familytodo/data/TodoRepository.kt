@@ -290,8 +290,9 @@ class TodoRepository(
         store.update { it.copy(settings = change(it.settings)) }
     }
 
-    suspend fun setSortMode(mode: SortMode) {
-        updateSettings { it.copy(sortMode = mode) }
+    /** [target] のタブと、同じ対象のウィジェットの並べ方（設計書7章） */
+    suspend fun setSortMode(target: ViewTarget, mode: SortMode) {
+        store.update { it.withSortMode(target, mode) }
         Widgets.updateAll(context)
     }
 

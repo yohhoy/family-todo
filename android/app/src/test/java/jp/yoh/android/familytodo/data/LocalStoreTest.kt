@@ -42,7 +42,11 @@ class LocalStoreTest {
             pendingCategorySeq = mapOf("c1" to 7L),
             grace = mapOf("t1" to GraceMark(until = 200, sortDone = false, sortImportant = false, sortDoneAt = null)),
             settings = DeviceSettings(
-                sortMode = SortMode.TITLE_DESC,
+                sortModes = mapOf(
+                    ViewTarget.Mine to SortMode.TITLE_DESC,
+                    ViewTarget.Important to SortMode.MANUAL,
+                    ViewTarget.OfCategory("c1") to SortMode.TITLE_ASC,
+                ),
                 graceSeconds = 3,
                 lastCategoryId = "c1",
                 widgetTargets = mapOf(1 to ViewTarget.Mine, 2 to ViewTarget.Important, 3 to ViewTarget.OfCategory("c1")),
@@ -79,6 +83,27 @@ class LocalStoreTest {
         assertEquals(mapOf(1 to ViewTarget.Mine, 2 to ViewTarget.OfCategory("c1")), s.settings.widgetTargets)
         assertEquals(3, s.settings.graceSeconds)
         assertEquals(mapOf("t1" to setOf(Field.DONE)), s.pending)
+    }
+
+    @Test
+    fun sharedSortModeOfOldFilesIsCopiedToEveryExistingTarget() {
+        // 並べ方が全タブ共通だった版の保存ファイル
+        val s = read(
+            """{"uid":"u1","categories":{"c1":{"id":"c1","name":"買物"}},"pending":{"t1":["done"]},"settings":{"sortMode":"TITLE_ASC","graceSeconds":3}}""",
+        )
+        for (target in listOf(ViewTarget.Mine, ViewTarget.Important, ViewTarget.OfCategory("c1"))) {
+            assertEquals(SortMode.TITLE_ASC, s.settings.sortMode(target))
+        }
+        assertEquals(3, s.settings.graceSeconds)
+        assertEquals(mapOf("t1" to setOf(Field.DONE)), s.pending)
+
+        // あとから追加したカテゴリは手動順で始まり、保存して読み直しても変わらない。手動順に戻したタブも戻ったまま
+        val later = read(
+            write(s.copy(categories = s.categories + ("c2" to Category("c2", "家事"))).withSortMode(ViewTarget.Mine, SortMode.MANUAL)),
+        )
+        assertEquals(SortMode.MANUAL, later.settings.sortMode(ViewTarget.OfCategory("c2")))
+        assertEquals(SortMode.MANUAL, later.settings.sortMode(ViewTarget.Mine))
+        assertEquals(SortMode.TITLE_ASC, later.settings.sortMode(ViewTarget.OfCategory("c1")))
     }
 
     @Test

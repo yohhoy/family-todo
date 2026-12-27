@@ -161,7 +161,7 @@ class FamilyDevicesE2ETest {
             compose.waitUntil(5_000) { exists(row("Math")) }
             assertTrue(top("Cherry") < top("Banana") && top("Banana") < top("Apple"))
 
-            compose.onNodeWithContentDescription(s(R.string.sort)).performClick()
+            compose.onNode(sortButton()).performClick()
             compose.onNodeWithText(s(R.string.sort_title_asc)).performClick()
             awaitOrder("Star", "Apple", "Banana", "Cherry")
             val before = Backend.list("families/$familyId/todos").mapValues { order(it.value) }
@@ -169,7 +169,11 @@ class FamilyDevicesE2ETest {
             awaitOrder("Star", "Apple", "Banana", "Cherry")
             // 動かせない理由を出し、そこから手動順に戻せる
             compose.waitUntil(5_000) { exists(hasText(s(R.string.reorder_needs_manual))) }
+            // 案内が出ているあいだに別のタブへ移っても、長押ししたタブが手動順になる
+            openTab(defaultCategoryName(familyId))
+            compose.waitUntil(5_000) { absent(row("Math")) }
             compose.onNodeWithText(s(R.string.switch_to_manual)).performClick()
+            openTab(s(R.string.target_mine))
             awaitOrder("Star", "Cherry", "Banana", "Math", "Apple")
             assertEquals("手動順でなければ動かせない", before, Backend.list("families/$familyId/todos").mapValues { order(it.value) })
 
