@@ -1,5 +1,6 @@
 package jp.yoh.android.familytodo.widget
 
+import android.appwidget.AppWidgetManager
 import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
@@ -18,6 +19,7 @@ import jp.yoh.android.familytodo.data.LocalState
 import jp.yoh.android.familytodo.data.Ordering
 import jp.yoh.android.familytodo.data.TodoItem
 import jp.yoh.android.familytodo.data.ViewTarget
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -160,6 +162,21 @@ class TodoWidgetContentTest {
         }
         check(LocalState()) {
             onNode(hasTextEqualTo(s(R.string.widget_sign_in))).assertExists()
+        }
+    }
+
+    /** 選択画面の見本は固定の3件で、期限日と割当者の印を付けない（設計書5章） */
+    @Test
+    fun previewShowsSampleTodos() {
+        val preview = widgetPreviewState(context)
+        assertTrue(preview.todos.values.all { it.dueDate == null && it.assigneeUid == null })
+        check(preview, appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID) {
+            onNode(hasTextEqualTo(s(R.string.widget_preview_category))).assertExists()
+            onNode(hasTextEqualTo(s(R.string.widget_preview_todo_1))).assertExists()
+            onNode(hasTextEqualTo(s(R.string.widget_preview_todo_2))).assertExists()
+            onNode(hasTextEqualTo(s(R.string.widget_preview_todo_3))).assertExists()
+            onAllNodes(hasContentDescription(s(R.string.mark_done))).assertCountEquals(3)
+            onAllNodes(hasContentDescription(s(R.string.important_on))).assertCountEquals(1)
         }
     }
 }

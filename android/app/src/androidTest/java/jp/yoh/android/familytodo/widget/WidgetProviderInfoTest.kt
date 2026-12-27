@@ -2,9 +2,12 @@ package jp.yoh.android.familytodo.widget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.os.SystemClock
 import android.util.TypedValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -57,5 +60,29 @@ class WidgetProviderInfoTest {
         assertNotNull("置くときに表示対象を選ぶ画面がない", info.configure)
         assertTrue(info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0)
         assertTrue(info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0)
+    }
+
+    /**
+     * 選択画面の見本が OS に登録される（設計書15章）。
+     * テストのたびにアプリのデータと一緒に見本も消え、登録し直すうちに OS の回数制限にかかるので、確かめる間だけ制限を緩める
+     */
+    @Test
+    fun previewIsRegistered() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val limit = "systemui generated_preview_api_max_calls_per_interval"
+        val before = device.executeShellCommand("device_config get $limit").trim()
+        device.executeShellCommand("device_config put $limit 1000")
+        try {
+            val home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+            val deadline = SystemClock.elapsedRealtime() + 15_000
+            // アプリを入れた直後の登録は、OS の更新処理で消えることがあるので、出るまで繰り返す
+            while (info().generatedPreviewCategories and home == 0 && SystemClock.elapsedRealtime() < deadline) {
+                runBlocking { WidgetPreview.register(context) }
+                SystemClock.sleep(500)
+            }
+            assertNotNull("見本が登録されていない", AppWidgetManager.getInstance(context).getWidgetPreview(info().provider, null, home))
+        } finally {
+            device.executeShellCommand(if (before == "null") "device_config delete $limit" else "device_config put $limit $before")
+        }
     }
 }

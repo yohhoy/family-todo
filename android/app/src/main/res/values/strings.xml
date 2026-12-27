@@ -12,6 +12,11 @@
     <string name="widget_choose_target">表示する対象</string>
     <string name="widget_open_app">アプリを開く</string>
     <string name="widget_sign_in">アプリを開いてサインインしてください</string>
+    <!-- 選択画面に出す見本（設計書5章） -->
+    <string name="widget_preview_category">🛒買物</string>
+    <string name="widget_preview_todo_1">牛乳を買う</string>
+    <string name="widget_preview_todo_2">トイレットペーパー</string>
+    <string name="widget_preview_todo_3">洗濯洗剤</string>
 
     <!-- 表示対象 -->
     <string name="target_mine">👤自分</string>

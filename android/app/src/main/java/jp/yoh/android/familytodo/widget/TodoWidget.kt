@@ -123,6 +123,18 @@ class TodoWidget : GlanceAppWidget() {
         }
     }
 
+    /** ウィジェットの選択画面に出す見本。登録は WidgetPreview.register で行う */
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val state = widgetPreviewState(context)
+        provideContent {
+            GlanceTheme {
+                WidgetContent(
+                    context, AppWidgetManager.INVALID_APPWIDGET_ID, state, WidgetStatus(), LocalDate.now(), System.currentTimeMillis(),
+                )
+            }
+        }
+    }
+
     /**
      * ホーム画面から外されたら、表示対象の設定も消す。
      * レシーバーの onDeleted では行わない（Glance が先に goAsync を使うので、もう一度呼ぶと null が返る）

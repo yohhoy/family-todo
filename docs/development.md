@@ -141,7 +141,7 @@ npm run backup -- import <familyId> <ファイル> [--overwrite] [--dry-run]
 |---|---|---|
 | `scripts/check.sh`（quick） | Android の単体テストと lint、Worker の型検査と ESLint と単体テスト | 約10秒（ビルド済みのとき） |
 | `scripts/check.sh full` | quick に加えて、Worker の結合テストと Firestore ルールのテスト | 約1分 |
-| `scripts/check.sh e2e` | E2E | 約12分（83件。2026-12-27） |
+| `scripts/check.sh e2e` | E2E | 約12分（85件。2026-12-27） |
 | `scripts/check.sh all` | full と e2e | 約13分 |
 
 `full`、`e2e`、`all`、`scripts/e2e.sh`、`scripts/screenshots.sh` は、エミュレータを取り合わないよう、この PC で同時に1つしか動かない（worktree が違っても同じ）。

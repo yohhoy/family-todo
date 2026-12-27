@@ -20,6 +20,7 @@ import jp.yoh.android.familytodo.notice.DueReminder
 import jp.yoh.android.familytodo.notice.Notifier
 import jp.yoh.android.familytodo.sync.SyncEngine
 import jp.yoh.android.familytodo.sync.Work
+import jp.yoh.android.familytodo.widget.WidgetPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,6 +78,7 @@ class FamilyTodoApp : Application() {
         Work.schedulePeriodic(this)
         Notifier.createChannels(this)
         graph.appScope.launch { DueReminder.run(this@FamilyTodoApp) }
+        graph.appScope.launch { WidgetPreview.register(this@FamilyTodoApp) }
     }
 
     /**
