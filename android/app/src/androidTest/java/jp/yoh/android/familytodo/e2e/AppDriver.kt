@@ -137,7 +137,7 @@ class AppDriver(private val compose: ComposeTestRule, grantNotices: Boolean = tr
     }
 
     /**
-     * 追加シートが開き、キーボードに押し上げられて止まるまで待つ。
+     * 追加シートが開き、キーボードに押し上げられて止まるまで待つ。編集シートでも、入力欄に触れたあとなら使える。
      * 動いている途中で押すと、押す間にチップやボタンが離れていき、押したことにならない
      */
     fun awaitAddSheet() {

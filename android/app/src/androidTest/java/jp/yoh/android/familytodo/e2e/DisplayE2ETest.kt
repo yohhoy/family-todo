@@ -70,8 +70,8 @@ class DisplayE2ETest {
             val note = hasText(s(R.string.note_hint)) and hasSetTextAction()
             compose.waitUntil(5_000) { exists(note) }
             compose.onNode(note).performTextInput("2 bottles")
+            awaitAddSheet() // キーボードに押し上げられて動くあいだに押すと、当たらない
             compose.onNode(hasText(s(R.string.important)) and hasClickAction()).performClick()
-            // 「重要」だけが保存されずに失敗したことがある。押せていないのか、回転で消えたのかを見分ける
             val important = hasText(s(R.string.important)) and isSelected()
             assertTrue("回転の前に「重要」が選ばれている", exists(important))
 
