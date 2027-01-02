@@ -3,6 +3,7 @@ package jp.yoh.android.familytodo.sync
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.widget.Toast
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -116,28 +117,32 @@ class GraceExpiryWorker(context: Context, params: WorkerParameters) : CoroutineW
 
 /**
  * ウィジェットの更新ボタン（設計書5章）。取得中は見出しに「更新中」、オフラインなら「オフライン」を短く出す。
- * 途中で失敗・中断しても「更新中」のまま押せなくならないよう、最後に必ず表示を戻す
+ * 途中で失敗・中断しても「更新中」のまま押せなくならないよう、最後に必ず表示を戻す。
+ * 次に押した分の作業に置き換えられたときは、その作業の表示を消さない（WidgetStatus が見分ける）
  */
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         var result: SyncResult? = null
         try {
-            WidgetStatus.flow.update { it.copy(refreshing = true, offline = false) }
+            WidgetStatus.flow.update { it.started(id) }
             Widgets.updateAll(applicationContext)
-            result = applicationContext.graph.sync.sync()
+            result = syncWithRetry(onTimeout = { Log.w(TAG, "widget refresh timed out") }) {
+                applicationContext.graph.sync.sync()
+            }
         } finally {
-            WidgetStatus.flow.update { WidgetStatus(refreshing = false, offline = result is SyncResult.Offline) }
+            WidgetStatus.flow.update { it.finished(id, offline = result is SyncResult.Offline) }
             withContext(NonCancellable) { Widgets.updateAll(applicationContext) }
         }
         if (result is SyncResult.Offline) {
             delay(OFFLINE_LABEL_MS)
-            WidgetStatus.flow.update { it.copy(offline = false) }
+            WidgetStatus.flow.update { it.finished(id, offline = false) }
             Widgets.updateAll(applicationContext)
         }
         return Result.success()
     }
 
     private companion object {
+        const val TAG = "WidgetRefresh"
         const val OFFLINE_LABEL_MS = 3000L
     }
 }

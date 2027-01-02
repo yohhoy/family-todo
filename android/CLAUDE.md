@@ -14,7 +14,7 @@ Compose のアプリと Glance のウィジェット。
   - 項目の比較と写し: `data/TodoFields.kt`
   - 取得結果の取り込み: `sync/SyncEngine.kt` の `merged()`
   - 送信後の突き合わせ: `sync/Reconcile.kt`
-  - 失敗した作業をやり直すか: `sync/Retry.kt`
+  - 失敗した作業をやり直すか、ウィジェットの更新ボタンのやり直し: `sync/Retry.kt`
   - お知らせを出すかと中身: `notice/Notices.kt`
   - 共有された内容の分け方: `data/SharedText.kt`
 - `TodoRepository`、`SyncEngine.doSync`、Worker（WorkManager）、画面は、上の関数を呼んで結果を書き込むだけにする

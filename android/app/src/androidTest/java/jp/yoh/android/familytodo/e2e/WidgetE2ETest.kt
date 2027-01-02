@@ -203,7 +203,10 @@ class WidgetE2ETest {
         }
     }
 
-    /** 機内モードで更新すると「オフライン」が短く出て、また押せるようになる（設計書5章） */
+    /**
+     * 機内モードで更新すると「オフライン」が短く出て、また押せるようになる（設計書5章）。
+     * 出ている間に押しても「更新中」のまま固まらず、もう一度取得する
+     */
     @Test
     fun refreshingOfflineShowsANoteAndRecovers() {
         with(app) {
@@ -214,6 +217,9 @@ class WidgetE2ETest {
 
             goOffline()
             tap(By.desc(s(R.string.refresh)))
+            find(By.text(s(R.string.widget_offline)))
+            tap(By.desc(s(R.string.refresh)))
+            find(By.text(s(R.string.widget_refreshing)))
             find(By.text(s(R.string.widget_offline)))
             assertTrue("「オフライン」が消えない", device.wait(Until.gone(By.text(s(R.string.widget_offline))), WAIT_MS))
 

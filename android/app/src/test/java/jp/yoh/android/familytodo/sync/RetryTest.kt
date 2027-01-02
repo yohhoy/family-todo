@@ -1,6 +1,8 @@
 package jp.yoh.android.familytodo.sync
 
 import androidx.work.ListenableWorker.Result
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,6 +24,42 @@ class RetryTest {
             SyncResult.NotSignedIn, SyncResult.NoFamily, SyncResult.NotMember,
         )
         for (r in results) assertEquals(r.toString(), Result.success(), afterSync(r, 0))
+    }
+
+    /** [results] を順に返す取得を、ウィジェットの更新ボタンとして行う。結果と、やり直すまでに待った時間を返す */
+    private fun refresh(vararg results: SyncResult): Pair<SyncResult, List<Long>> = runBlocking {
+        val rest = results.toMutableList()
+        val waits = mutableListOf<Long>()
+        val result = syncWithRetry(wait = { waits += it }) { rest.removeAt(0) }
+        assertEquals("取得の回数", 0, rest.size)
+        result to waits
+    }
+
+    /** 画面を点けた直後など、一時的に通信できなくても、押し直さずに取得できる */
+    @Test
+    fun widgetRefreshIsRetriedTwiceWhileOffline() {
+        val ok = SyncResult.Ok(changed = true)
+        val offline = SyncResult.Offline
+        assertEquals(ok to emptyList<Long>(), refresh(ok))
+        assertEquals(ok to listOf(2_000L), refresh(offline, ok))
+        assertEquals(ok to listOf(2_000L, 4_000L), refresh(offline, offline, ok))
+        assertEquals(offline to listOf(2_000L, 4_000L), refresh(offline, offline, offline))
+    }
+
+    @Test
+    fun widgetRefreshIsNotRetriedForOtherFailures() {
+        for (r in listOf(SyncResult.Failed(RuntimeException()), SyncResult.NotSignedIn, SyncResult.NoFamily, SyncResult.NotMember)) {
+            assertEquals(r to emptyList<Long>(), refresh(r))
+        }
+    }
+
+    /** 取得が終わらなくても、やり直しの途中でも、上限で打ち切る */
+    @Test
+    fun widgetRefreshGivesUpAtTheLimit() = runBlocking {
+        var timeouts = 0
+        assertEquals(SyncResult.Offline, syncWithRetry(limitMs = 10, onTimeout = { timeouts++ }) { awaitCancellation() })
+        assertEquals(SyncResult.Offline, syncWithRetry(limitMs = 10, wait = { awaitCancellation() }, onTimeout = { timeouts++ }) { SyncResult.Offline })
+        assertEquals(2, timeouts)
     }
 
     /** サーバーの一時的なエラーなどは5回まで。すぐにやめると、次の操作まで通知も突き合わせも行われない */

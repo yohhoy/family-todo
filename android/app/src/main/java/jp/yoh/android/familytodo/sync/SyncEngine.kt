@@ -59,7 +59,10 @@ class SyncEngine(
     private val mutex = Mutex()
 
     suspend fun sync(forceFull: Boolean = false): SyncResult = mutex.withLock {
-        if (!isOnline()) return@withLock SyncResult.Offline
+        if (!isOnline()) {
+            Log.w(TAG, "sync offline: no network")
+            return@withLock SyncResult.Offline
+        }
         try {
             // オフラインのとき、サーバー指定の読み取りがすぐに失敗せず待ち続けることがある。
             // 待ち続けると次の取得もこのロックで止まるので、時間で打ち切ってオフライン扱いにする
@@ -70,7 +73,10 @@ class SyncEngine(
             throw e
         } catch (e: Exception) {
             when {
-                e.isOffline -> SyncResult.Offline
+                e.isOffline -> {
+                    Log.w(TAG, "sync offline: server unavailable")
+                    SyncResult.Offline
+                }
                 else -> {
                     Log.w(TAG, "sync failed: ${e.javaClass.simpleName}")
                     SyncResult.Failed(e)

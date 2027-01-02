@@ -10,6 +10,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** WorkManager に登録する作業の名前と登録方法 */
@@ -49,13 +50,16 @@ object Work {
     /**
      * ウィジェットの更新ボタン。ボタンの処理（ブロードキャストの受信）の中で取得を待つと、
      * 長引いたときに応答なし（ANR）としてアプリが終了させられるので、WorkManager に任せる。
-     * オフラインかどうかを見出しに出すため、ネットワークの条件は付けない
+     * オフラインかどうかを見出しに出すため、ネットワークの条件は付けない。
+     * 前の作業が「オフライン」を消すのを待っていても、置き換えてすぐに取得を始める（KEEP だと、押した分が捨てられる）。
+     * [id] は、見出しの表示がどの作業のものかを見分けるのに使う（WidgetStatus）
      */
-    fun refreshWidget(context: Context) {
+    fun refreshWidget(context: Context, id: UUID) {
         val req = OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
+            .setId(id)
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WIDGET_REFRESH, ExistingWorkPolicy.KEEP, req)
+        WorkManager.getInstance(context).enqueueUniqueWork(WIDGET_REFRESH, ExistingWorkPolicy.REPLACE, req)
     }
 
     /**

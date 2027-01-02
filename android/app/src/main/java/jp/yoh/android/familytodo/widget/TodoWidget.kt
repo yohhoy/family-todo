@@ -54,6 +54,7 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import java.time.LocalDate
+import java.util.UUID
 import jp.yoh.android.familytodo.MainActivity
 import jp.yoh.android.familytodo.R
 import jp.yoh.android.familytodo.data.DueStatus
@@ -78,8 +79,17 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** ウィジェットの見出しに出す状態（設計書5章「更新中」「オフライン」） */
-data class WidgetStatus(val refreshing: Boolean = false, val offline: Boolean = false) {
+/**
+ * ウィジェットの見出しに出す状態（設計書5章「更新中」「オフライン」）。
+ * [refreshId] は、いまの表示を出している更新の作業。押し直しで置き換えられた前の作業が、あとから表示を消さないように見分ける
+ */
+data class WidgetStatus(val refreshing: Boolean = false, val offline: Boolean = false, val refreshId: UUID? = null) {
+    /** 更新を始めた */
+    fun started(id: UUID) = WidgetStatus(refreshing = true, refreshId = id)
+
+    /** 更新が終わった。[offline] なら「オフライン」を出す。次の更新が始まっていれば何も変えない */
+    fun finished(id: UUID, offline: Boolean) = if (id == refreshId) copy(refreshing = false, offline = offline) else this
+
     companion object {
         val flow = MutableStateFlow(WidgetStatus())
     }
@@ -436,10 +446,12 @@ class ToggleImportantAction : ActionCallback {
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         if (WidgetStatus.flow.value.refreshing) return
-        WidgetStatus.flow.update { it.copy(refreshing = true, offline = false) }
+        val id = UUID.randomUUID()
+        WidgetStatus.flow.update { it.started(id) }
+        // 取得そのものは WidgetRefreshWorker で行う（ここで待つと ANR になりうる）。
+        // 描き直しが途中で止まっても「更新中」のまま残らないよう、先に登録する
+        Work.refreshWidget(context, id)
         Widgets.updateAll(context)
-        // 取得そのものは WidgetRefreshWorker で行う（ここで待つと ANR になりうる）
-        Work.refreshWidget(context)
     }
 }
 
